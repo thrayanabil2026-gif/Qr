@@ -62,6 +62,7 @@ import {
   DEFAULT_AVATAR_PATH,
   getCustomSlugUrl,
   getPermanentCardUrl,
+  isPaymentOrWalletType,
   normalizeSlug,
   sortCardLinks,
 } from '../lib/cardUtils';
@@ -2118,12 +2119,69 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 onChange={(e) => handleChannelTypeChange(e.target.value as LinkType)}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white outline-none focus:border-slate-900"
               >
-                {(Object.keys(CHANNEL_META) as LinkType[]).map((key) => (
-                  <option key={key} value={key}>
-                    {lang === 'ar' ? CHANNEL_META[key].labelAr : CHANNEL_META[key].labelEn}
-                  </option>
-                ))}
+                <optgroup
+                  label={
+                    lang === 'ar'
+                      ? 'التواصل والاتصال المباشر'
+                      : 'Direct Contact & Location'
+                  }
+                >
+                  {(['phone', 'whatsapp', 'telegram', 'email', 'location'] as LinkType[]).map(
+                    (key) => (
+                      <option key={key} value={key}>
+                        {lang === 'ar' ? CHANNEL_META[key].labelAr : CHANNEL_META[key].labelEn}
+                      </option>
+                    )
+                  )}
+                </optgroup>
+
+                <optgroup
+                  label={
+                    lang === 'ar'
+                      ? 'وسائل الدفع والمحافظ'
+                      : 'Payment Methods & Wallets'
+                  }
+                >
+                  {(['instapay', 'wallet', 'usdt', 'payment'] as LinkType[]).map((key) => (
+                    <option key={key} value={key}>
+                      {lang === 'ar' ? CHANNEL_META[key].labelAr : CHANNEL_META[key].labelEn}
+                    </option>
+                  ))}
+                </optgroup>
+
+                <optgroup
+                  label={
+                    lang === 'ar'
+                      ? 'المواقع ومنصات التواصل'
+                      : 'Websites & Social Media'
+                  }
+                >
+                  {(
+                    [
+                      'website',
+                      'facebook',
+                      'instagram',
+                      'youtube',
+                      'tiktok',
+                      'linkedin',
+                      'x',
+                      'snapchat',
+                      'custom',
+                    ] as LinkType[]
+                  ).map((key) => (
+                    <option key={key} value={key}>
+                      {lang === 'ar' ? CHANNEL_META[key].labelAr : CHANNEL_META[key].labelEn}
+                    </option>
+                  ))}
+                </optgroup>
               </select>
+              {isPaymentOrWalletType(linkType) && (
+                <p className="mt-1.5 text-xs text-slate-500">
+                  {lang === 'ar'
+                    ? 'عند إضافة وسيلتين أو أكثر من وسائل الدفع والمحافظ، يتم تجميعها تلقائياً على بطاقتك تحت عنوان «وسائل الدفع والمحافظ».'
+                    : 'When 2 or more payment or wallet methods are active, they automatically group on your card under "Payment Methods & Wallets".'}
+                </p>
+              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
