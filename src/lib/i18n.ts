@@ -142,8 +142,8 @@ export const CHANNEL_META: Record<
   payment: {
     labelAr: 'وسيلة دفع / تحويل بنكي',
     labelEn: 'Payment / Bank Transfer',
-    groupLabelAr: 'وسائل الدفع والحسابات البنكية',
-    groupLabelEn: 'Payment Methods',
+    groupLabelAr: 'وسائل الدفع والمحافظ',
+    groupLabelEn: 'Payment Methods & Wallets',
     placeholder: 'IBAN أو رابط الدفع المباشر',
     defaultIcon: 'credit-card',
   },

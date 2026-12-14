@@ -90,17 +90,21 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
     [links]
   );
 
-  // Group multiple items of the same channel type (except 'custom' links which stay individual)
+  // Group multiple items of the same channel type, and unify all payment/wallet types into one menu
   const groupedEntries = useMemo<GroupedEntry[]>(() => {
-    const byType = new Map<LinkType, CardLink[]>();
+    const getBucketKey = (type: LinkType): string =>
+      isPaymentOrWalletType(type) ? 'payments' : type;
+
+    const byBucket = new Map<string, CardLink[]>();
     for (const item of sortedActiveLinks) {
       if (item.type === 'custom') continue;
-      const list = byType.get(item.type) || [];
+      const bucket = getBucketKey(item.type);
+      const list = byBucket.get(bucket) || [];
       list.push(item);
-      byType.set(item.type, list);
+      byBucket.set(bucket, list);
     }
 
-    const emittedTypes = new Set<LinkType>();
+    const emittedBuckets = new Set<string>();
     const result: GroupedEntry[] = [];
 
     for (const item of sortedActiveLinks) {
@@ -108,12 +112,13 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
         result.push({ key: item.id, type: 'custom', items: [item] });
         continue;
       }
-      if (emittedTypes.has(item.type)) continue;
-      emittedTypes.add(item.type);
-      const groupItems = byType.get(item.type) || [item];
+      const bucket = getBucketKey(item.type);
+      if (emittedBuckets.has(bucket)) continue;
+      emittedBuckets.add(bucket);
+      const groupItems = byBucket.get(bucket) || [item];
       result.push({
-        key: `group-${item.type}`,
-        type: item.type,
+        key: `group-${bucket}`,
+        type: bucket === 'payments' && groupItems.length > 1 ? 'payment' : item.type,
         items: groupItems,
       });
     }
@@ -326,6 +331,11 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
                 const groupLabel =
                   lang === 'ar' ? meta.groupLabelAr : meta.groupLabelEn;
 
+                const groupIcon =
+                  entry.key === 'group-payments'
+                    ? 'credit-card'
+                    : first.icon || meta.defaultIcon;
+
                 return (
                   <button
                     key={entry.key}
@@ -338,7 +348,7 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
                         className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors ${theme.linkIconWrapClass}`}
                       >
                         <ChannelIcon
-                          icon={first.icon || meta.defaultIcon}
+                          icon={groupIcon}
                           className="w-[18px] h-[18px]"
                         />
                       </span>
@@ -578,7 +588,11 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
                   style={{ backgroundColor: theme.swatchHex }}
                 >
                   <ChannelIcon
-                    icon={openGroup.items[0]?.icon || CHANNEL_META[openGroup.type].defaultIcon}
+                    icon={
+                      openGroup.key === 'group-payments' && openGroup.items.length > 1
+                        ? 'credit-card'
+                        : openGroup.items[0]?.icon || CHANNEL_META[openGroup.type].defaultIcon
+                    }
                     className="w-4 h-4"
                   />
                 </span>
@@ -628,11 +642,18 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
                           : 'border-slate-200 bg-slate-50/70'
                       }`}
                     >
-                      <div>
-                        <div className={`text-sm font-bold ${theme.titleTextClass}`}>{label}</div>
-                        {desc && (
-                          <div className={`text-xs mt-0.5 ${theme.mutedTextClass}`}>{desc}</div>
-                        )}
+                      <div className="flex items-center gap-3">
+                        <span
+                          className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${theme.linkIconWrapClass}`}
+                        >
+                          <ChannelIcon icon={item.icon} className="w-4 h-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className={`text-sm font-bold ${theme.titleTextClass}`}>{label}</div>
+                          {desc && (
+                            <div className={`text-xs mt-0.5 ${theme.mutedTextClass}`}>{desc}</div>
+                          )}
+                        </div>
                       </div>
 
                       <div
