@@ -1,0 +1,302 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 4.1: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Global Hardened Helpers
+    // ---------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'thrayanabil2026@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSlug(slug) {
+      return slug is string && slug.size() >= 2 && slug.size() <= 40 && slug.matches('^[a-z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTheme(theme) {
+      return theme in ['blue', 'gold', 'green', 'purple', 'black', 'red', 'pink'];
+    }
+
+    function isValidLayout(layout) {
+      return layout in ['classic', 'modern', 'executive'];
+    }
+
+    function isValidLang(lang) {
+      return lang in ['ar', 'en'];
+    }
+
+    function isValidLinkType(t) {
+      return t in [
+        'phone', 'whatsapp', 'telegram', 'facebook', 'instagram',
+        'youtube', 'tiktok', 'linkedin', 'website', 'email',
+        'x', 'snapchat', 'location', 'instapay', 'wallet', 'usdt', 'payment', 'custom'
+      ];
+    }
+
+    // ---------------------------------------------------------
+    // Validation Blueprints (Pillar 2: Anti-Update-Gap)
+    // ---------------------------------------------------------
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoUrl', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 2048))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBusinessCard(data) {
+      return data.keys().hasAll([
+          'ownerId', 'slug', 'fullName', 'jobTitle', 'bio', 'avatarUrl',
+          'defaultTheme', 'layoutStyle', 'defaultLang', 'isPublished',
+          'viewsCount', 'totalClicks', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'slug', 'fullName', 'fullNameEn', 'jobTitle', 'jobTitleEn',
+          'bio', 'bioEn', 'avatarUrl', 'businessCardImageUrl', 'defaultTheme', 'layoutStyle', 'defaultLang',
+          'isPublished', 'viewsCount', 'totalClicks', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidSlug(data.slug)
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 100
+        && (!('fullNameEn' in data) || (data.fullNameEn is string && data.fullNameEn.size() <= 100))
+        && data.jobTitle is string && data.jobTitle.size() <= 120
+        && (!('jobTitleEn' in data) || (data.jobTitleEn is string && data.jobTitleEn.size() <= 120))
+        && data.bio is string && data.bio.size() <= 400
+        && (!('bioEn' in data) || (data.bioEn is string && data.bioEn.size() <= 400))
+        && data.avatarUrl is string && data.avatarUrl.size() <= 120000
+        && (!('businessCardImageUrl' in data) || (data.businessCardImageUrl is string && data.businessCardImageUrl.size() <= 140000))
+        && isValidTheme(data.defaultTheme)
+        && isValidLayout(data.layoutStyle)
+        && isValidLang(data.defaultLang)
+        && data.isPublished is bool
+        && data.viewsCount is int && data.viewsCount >= 0
+        && data.totalClicks is int && data.totalClicks >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCardLink(data) {
+      return data.keys().hasAll([
+          'ownerId', 'type', 'label', 'value', 'icon',
+          'isActive', 'sortOrder', 'clicksCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'type', 'label', 'labelEn', 'description', 'descriptionEn',
+          'value', 'icon', 'isActive', 'sortOrder', 'pinPosition',
+          'clicksCount', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidLinkType(data.type)
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 80
+        && (!('labelEn' in data) || (data.labelEn is string && data.labelEn.size() <= 80))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 160))
+        && (!('descriptionEn' in data) || (data.descriptionEn is string && data.descriptionEn.size() <= 160))
+        && data.value is string && data.value.size() >= 1 && data.value.size() <= 500
+        && data.icon is string && data.icon.size() >= 1 && data.icon.size() <= 40
+        && data.isActive is bool
+        && data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000
+        && (!('pinPosition' in data) || (data.pinPosition in ['none', 'top', 'bottom']))
+        && data.clicksCount is int && data.clicksCount >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSlugMapping(data) {
+      return data.keys().hasAll(['cardId', 'ownerId', 'createdAt'])
+        && data.keys().hasOnly(['cardId', 'ownerId', 'createdAt'])
+        && isValidId(data.cardId)
+        && isValidId(data.ownerId)
+        && data.createdAt is timestamp;
+    }
+
+    // ---------------------------------------------------------
+    // Collection Rules
+    // ---------------------------------------------------------
+
+    // Private User Profiles (Pillar 6: PII Isolation)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isVerified() && isValidId(userId) && request.auth.uid == userId
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(userId) && request.auth.uid == userId
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'photoUrl', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Business Cards
+    match /cards/{cardId} {
+      function isCardOwner() {
+        return isSignedIn() && existing().ownerId == request.auth.uid;
+      }
+
+      allow get: if isValidId(cardId) && (existing().isPublished == true || isCardOwner() || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+
+      allow create: if isVerified() && isValidId(cardId)
+        && isValidBusinessCard(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().viewsCount == 0
+        && incoming().totalClicks == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/slugs/$(incoming().slug))
+        && getAfter(/databases/$(database)/documents/slugs/$(incoming().slug)).data.cardId == cardId
+        && getAfter(/databases/$(database)/documents/slugs/$(incoming().slug)).data.ownerId == request.auth.uid;
+
+      allow update: if isValidId(cardId) && isValidBusinessCard(incoming()) && (
+        // Action 1: Verified owner or admin edits card profile or settings
+        (
+          isVerified() && (isCardOwner() || isAdmin())
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'slug', 'fullName', 'fullNameEn', 'jobTitle', 'jobTitleEn',
+            'bio', 'bioEn', 'avatarUrl', 'businessCardImageUrl', 'defaultTheme', 'layoutStyle',
+            'defaultLang', 'isPublished', 'updatedAt'
+          ])
+          && (
+            incoming().slug == existing().slug ||
+            (
+              existsAfter(/databases/$(database)/documents/slugs/$(incoming().slug))
+              && getAfter(/databases/$(database)/documents/slugs/$(incoming().slug)).data.cardId == cardId
+              && getAfter(/databases/$(database)/documents/slugs/$(incoming().slug)).data.ownerId == existing().ownerId
+            )
+          )
+        )
+        ||
+        // Action 2: Public visitor increments viewsCount atomically by +1
+        (
+          existing().isPublished == true
+          && incoming().diff(existing()).affectedKeys().hasOnly(['viewsCount'])
+          && incoming().viewsCount == existing().viewsCount + 1
+        )
+        ||
+        // Action 3: Public visitor increments totalClicks atomically by +1
+        (
+          existing().isPublished == true
+          && incoming().diff(existing()).affectedKeys().hasOnly(['totalClicks'])
+          && incoming().totalClicks == existing().totalClicks + 1
+        )
+      );
+
+      allow delete: if isVerified() && isValidId(cardId) && (isCardOwner() || isAdmin());
+
+      // Master Gate Subcollection: Card Links
+      match /links/{linkId} {
+        function parentCard() {
+          return get(/databases/$(database)/documents/cards/$(cardId)).data;
+        }
+
+        function parentCardAfter() {
+          return getAfter(/databases/$(database)/documents/cards/$(cardId)).data;
+        }
+
+        function isParentOwner() {
+          return isSignedIn() && parentCard().ownerId == request.auth.uid;
+        }
+
+        allow get: if isValidId(cardId) && isValidId(linkId)
+          && ((parentCard().isPublished == true && existing().isActive == true) || isParentOwner() || isAdmin());
+
+        allow list: if isValidId(cardId)
+          && ((parentCard().isPublished == true && resource.data.isActive == true) || isParentOwner() || isAdmin());
+
+        allow create: if isVerified() && isValidId(cardId) && isValidId(linkId)
+          && isValidCardLink(incoming())
+          && incoming().ownerId == request.auth.uid
+          && incoming().clicksCount == 0
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/cards/$(cardId))
+          && parentCardAfter().ownerId == request.auth.uid;
+
+        allow update: if isValidId(cardId) && isValidId(linkId) && isValidCardLink(incoming()) && (
+          // Action 1: Verified parent card owner or admin edits link or reorders/toggles
+          (
+            isVerified() && (isParentOwner() || isAdmin())
+            && incoming().ownerId == existing().ownerId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'type', 'label', 'labelEn', 'description', 'descriptionEn',
+              'value', 'icon', 'isActive', 'sortOrder', 'pinPosition', 'updatedAt'
+            ])
+          )
+          ||
+          // Action 2: Public visitor increments clicksCount atomically by +1
+          (
+            parentCard().isPublished == true
+            && existing().isActive == true
+            && incoming().diff(existing()).affectedKeys().hasOnly(['clicksCount'])
+            && incoming().clicksCount == existing().clicksCount + 1
+          )
+        );
+
+        allow delete: if isVerified() && isValidId(cardId) && isValidId(linkId) && (isParentOwner() || isAdmin());
+      }
+    }
+
+    // Unique Handle / Slug Directory
+    match /slugs/{slug} {
+      allow get: if isValidSlug(slug);
+      allow list: if false;
+
+      allow create: if isVerified() && isValidSlug(slug)
+        && isValidSlugMapping(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/cards/$(incoming().cardId))
+        && getAfter(/databases/$(database)/documents/cards/$(incoming().cardId)).data.ownerId == request.auth.uid;
+
+      allow update: if false;
+
+      allow delete: if isVerified() && isValidSlug(slug) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // Admin Authorization Collection
+    match /admins/{adminId} {
+      allow get: if isVerified() && isValidId(adminId) && request.auth.uid == adminId;
+      allow list, write: if false;
+    }
+  }
+}

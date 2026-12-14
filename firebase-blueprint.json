@@ -1,0 +1,340 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile isolated from public card reads.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified account email",
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Account display name",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional account avatar URL",
+          "maxLength": 2048
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp"
+        }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "BusinessCard": {
+      "title": "BusinessCard",
+      "description": "Digital business card profile accessible via static QR code and custom slug.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Immutable UID of the card owner",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "slug": {
+          "type": "string",
+          "description": "Unique lowercase URL handle for the card",
+          "minLength": 2,
+          "maxLength": 40,
+          "pattern": "^[a-z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "description": "Primary full name displayed on the card",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "fullNameEn": {
+          "type": "string",
+          "description": "Optional English full name",
+          "maxLength": 100
+        },
+        "jobTitle": {
+          "type": "string",
+          "description": "Primary role or job title",
+          "maxLength": 120
+        },
+        "jobTitleEn": {
+          "type": "string",
+          "description": "Optional English job title",
+          "maxLength": 120
+        },
+        "bio": {
+          "type": "string",
+          "description": "Optional introduction or bio",
+          "maxLength": 400
+        },
+        "bioEn": {
+          "type": "string",
+          "description": "Optional English bio",
+          "maxLength": 400
+        },
+        "avatarUrl": {
+          "type": "string",
+          "description": "Circular avatar URL or compact compressed JPEG data URI",
+          "maxLength": 120000
+        },
+        "businessCardImageUrl": {
+          "type": "string",
+          "description": "Rectangular personal business card image URL or compressed JPEG data URI",
+          "maxLength": 140000
+        },
+        "defaultTheme": {
+          "type": "string",
+          "description": "Default card color theme chosen by the owner",
+          "enum": ["blue", "gold", "green", "purple", "black", "red", "pink"]
+        },
+        "layoutStyle": {
+          "type": "string",
+          "description": "Card visual presentation style",
+          "enum": ["classic", "modern", "executive"]
+        },
+        "defaultLang": {
+          "type": "string",
+          "description": "Default card display language",
+          "enum": ["ar", "en"]
+        },
+        "isPublished": {
+          "type": "boolean",
+          "description": "Whether the card is publicly visible"
+        },
+        "viewsCount": {
+          "type": "integer",
+          "description": "Total card visits"
+        },
+        "totalClicks": {
+          "type": "integer",
+          "description": "Total link clicks across the card"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp"
+        }
+      },
+      "required": [
+        "ownerId",
+        "slug",
+        "fullName",
+        "jobTitle",
+        "bio",
+        "avatarUrl",
+        "defaultTheme",
+        "layoutStyle",
+        "defaultLang",
+        "isPublished",
+        "viewsCount",
+        "totalClicks",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CardLink": {
+      "title": "CardLink",
+      "description": "Individual contact, social, or website button on a digital business card.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the parent card owner",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "description": "Channel category",
+          "enum": [
+            "phone",
+            "whatsapp",
+            "telegram",
+            "facebook",
+            "instagram",
+            "youtube",
+            "tiktok",
+            "linkedin",
+            "website",
+            "email",
+            "x",
+            "snapchat",
+            "location",
+            "instapay",
+            "wallet",
+            "usdt",
+            "payment",
+            "custom"
+          ]
+        },
+        "label": {
+          "type": "string",
+          "description": "Display label on the button",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "labelEn": {
+          "type": "string",
+          "description": "Optional English display label",
+          "maxLength": 80
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional short note or description shown below the link title",
+          "maxLength": 160
+        },
+        "descriptionEn": {
+          "type": "string",
+          "description": "Optional English short note or description",
+          "maxLength": 160
+        },
+        "value": {
+          "type": "string",
+          "description": "Phone number, handle, wallet address, or URL",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "icon": {
+          "type": "string",
+          "description": "Icon identifier",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Controls visibility without deleting the link"
+        },
+        "sortOrder": {
+          "type": "integer",
+          "description": "Display order managed via drag and drop"
+        },
+        "pinPosition": {
+          "type": "string",
+          "description": "Optional pinning to top or bottom of the card",
+          "enum": ["none", "top", "bottom"]
+        },
+        "clicksCount": {
+          "type": "integer",
+          "description": "Click counter for this link"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp"
+        }
+      },
+      "required": [
+        "ownerId",
+        "type",
+        "label",
+        "value",
+        "icon",
+        "isActive",
+        "sortOrder",
+        "clicksCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SlugMapping": {
+      "title": "SlugMapping",
+      "description": "Unique custom URL handle mapping to a permanent BusinessCard ID.",
+      "type": "object",
+      "properties": {
+        "cardId": {
+          "type": "string",
+          "description": "Target BusinessCard document ID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the slug owner",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        }
+      },
+      "required": ["cardId", "ownerId", "createdAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Platform administrator authorization record.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Admin Firebase UID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        }
+      },
+      "required": ["uid", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account records, readable and writable only by the owning user."
+    },
+    "/cards/{cardId}": {
+      "schema": { "$ref": "#/entities/BusinessCard" },
+      "description": "Digital business card profiles with permanent cardId for static QR codes."
+    },
+    "/cards/{cardId}/links/{linkId}": {
+      "schema": { "$ref": "#/entities/CardLink" },
+      "description": "Subcollection of unlimited contact/social links belonging to a BusinessCard."
+    },
+    "/slugs/{slug}": {
+      "schema": { "$ref": "#/entities/SlugMapping" },
+      "description": "Unique handle index mapping custom URLs like /nabil to permanent card documents."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Platform administrator authorization records."
+    }
+  }
+}

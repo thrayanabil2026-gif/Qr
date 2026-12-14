@@ -1,0 +1,323 @@
+import React, { useEffect, useState } from 'react';
+import { onAuthStateChanged, User } from 'firebase/auth';
+import { auth } from './lib/firebase';
+import {
+  fetchPublicCardById,
+  fetchPublicCardBySlug,
+  recordCardView,
+  recordLinkClick,
+} from './lib/cardService';
+import { getDefaultShowcaseData, normalizeSlug } from './lib/cardUtils';
+import { UI_TEXT } from './lib/i18n';
+import { BusinessCard, CardLink, LangCode } from './types/card';
+import { PublicCardView } from './components/PublicCardView';
+import { DashboardView } from './components/DashboardView';
+
+const INVITE_REF_STORAGE_KEY = 'zadtoo_invite_ref';
+
+function extractInviteRef(search: string): string | null {
+  try {
+    const raw = new URLSearchParams(search).get('ref');
+    if (!raw) return null;
+    const clean = normalizeSlug(raw);
+    return clean.length >= 2 ? clean : null;
+  } catch {
+    return null;
+  }
+}
+
+function getInitialInviteRef(): string | null {
+  const fromUrl = extractInviteRef(window.location.search);
+  if (fromUrl) {
+    try {
+      sessionStorage.setItem(INVITE_REF_STORAGE_KEY, fromUrl);
+    } catch {
+      // ignore
+    }
+    return fromUrl;
+  }
+  try {
+    return sessionStorage.getItem(INVITE_REF_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+type RouteState =
+  | { kind: 'home' }
+  | { kind: 'dashboard' }
+  | { kind: 'cardId'; cardId: string }
+  | { kind: 'slug'; slug: string };
+
+function parseRoute(pathname: string): RouteState {
+  const clean = pathname.replace(/\/+$/, '') || '/';
+  if (clean === '/') return { kind: 'home' };
+  if (clean === '/dashboard' || clean === '/admin' || clean === '/login') {
+    return { kind: 'dashboard' };
+  }
+  const cMatch = clean.match(/^\/c\/([a-zA-Z0-9_-]+)$/);
+  if (cMatch) {
+    return { kind: 'cardId', cardId: cMatch[1] };
+  }
+  const slugMatch = clean.match(/^\/([a-zA-Z0-9_-]+)$/);
+  if (slugMatch) {
+    return { kind: 'slug', slug: slugMatch[1].toLowerCase() };
+  }
+  return { kind: 'home' };
+}
+
+export default function App() {
+  const [route, setRoute] = useState<RouteState>(() =>
+    parseRoute(window.location.pathname)
+  );
+  const [inviteRef, setInviteRef] = useState<string | null>(() =>
+    getInitialInviteRef()
+  );
+  const [user, setUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+
+  const [lang, setLang] = useState<LangCode>(() => {
+    try {
+      const saved = localStorage.getItem('zadtoo_lang');
+      return saved === 'en' ? 'en' : 'ar';
+    } catch {
+      return 'ar';
+    }
+  });
+
+  const [loadingCard, setLoadingCard] = useState(true);
+  const [publicCard, setPublicCard] = useState<BusinessCard | null>(null);
+  const [publicLinks, setPublicLinks] = useState<CardLink[]>([]);
+  const [isDemo, setIsDemo] = useState(false);
+  const [notFound, setNotFound] = useState(false);
+
+  // Sync document lang & RTL/LTR direction
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+    try {
+      localStorage.setItem('zadtoo_lang', lang);
+    } catch {
+      // ignore
+    }
+  }, [lang]);
+
+  // Auth subscription
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (nextUser) => {
+      setUser(nextUser);
+      setAuthReady(true);
+    });
+    return unsub;
+  }, []);
+
+  // Browser back/forward navigation
+  useEffect(() => {
+    const onPopState = () => {
+      setRoute(parseRoute(window.location.pathname));
+      const nextRef = extractInviteRef(window.location.search);
+      if (nextRef) {
+        setInviteRef(nextRef);
+        try {
+          sessionStorage.setItem(INVITE_REF_STORAGE_KEY, nextRef);
+        } catch {
+          // ignore
+        }
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const navigate = (path: string, refSlug?: string) => {
+    const targetUrl = refSlug
+      ? `${path}${path.includes('?') ? '&' : '?'}ref=${encodeURIComponent(refSlug)}`
+      : path;
+    const currentFull = `${window.location.pathname}${window.location.search}`;
+    if (currentFull !== targetUrl) {
+      window.history.pushState({}, '', targetUrl);
+    }
+    if (refSlug) {
+      const clean = normalizeSlug(refSlug);
+      if (clean.length >= 2) {
+        setInviteRef(clean);
+        try {
+          sessionStorage.setItem(INVITE_REF_STORAGE_KEY, clean);
+        } catch {
+          // ignore
+        }
+      }
+    }
+    setRoute(parseRoute(path));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // Load Public Card for Home / Slug / Permanent CardId
+  useEffect(() => {
+    if (route.kind === 'dashboard') return;
+
+    let cancelled = false;
+    const loadCard = async () => {
+      setLoadingCard(true);
+      setNotFound(false);
+      setIsDemo(false);
+
+      try {
+        if (route.kind === 'cardId') {
+          const res = await fetchPublicCardById(route.cardId);
+          if (cancelled) return;
+          if (res) {
+            setPublicCard(res.card);
+            setPublicLinks(res.links);
+            void recordCardView(res.card.id);
+          } else {
+            setPublicCard(null);
+            setNotFound(true);
+          }
+          return;
+        }
+
+        if (route.kind === 'slug') {
+          const res = await fetchPublicCardBySlug(route.slug);
+          if (cancelled) return;
+          if (res) {
+            setPublicCard(res.card);
+            setPublicLinks(res.links);
+            void recordCardView(res.card.id);
+          } else if (route.slug === 'nabil') {
+            const showcase = getDefaultShowcaseData();
+            setPublicCard(showcase.card);
+            setPublicLinks(showcase.links);
+            setIsDemo(true);
+          } else {
+            setPublicCard(null);
+            setNotFound(true);
+          }
+          return;
+        }
+
+        // Home route: load live 'nabil' card if created, else fallback showcase
+        const res = await fetchPublicCardBySlug('nabil');
+        if (cancelled) return;
+        if (res) {
+          setPublicCard(res.card);
+          setPublicLinks(res.links);
+          void recordCardView(res.card.id);
+        } else {
+          const showcase = getDefaultShowcaseData();
+          setPublicCard(showcase.card);
+          setPublicLinks(showcase.links);
+          setIsDemo(true);
+        }
+      } catch {
+        if (!cancelled) {
+          const showcase = getDefaultShowcaseData();
+          setPublicCard(showcase.card);
+          setPublicLinks(showcase.links);
+          setIsDemo(true);
+        }
+      } finally {
+        if (!cancelled) setLoadingCard(false);
+      }
+    };
+
+    void loadCard();
+    return () => {
+      cancelled = true;
+    };
+  }, [route]);
+
+  const toggleLang = () => setLang((prev) => (prev === 'ar' ? 'en' : 'ar'));
+  const t = UI_TEXT[lang];
+
+  if (route.kind === 'dashboard') {
+    return (
+      <DashboardView
+        user={user}
+        authReady={authReady}
+        lang={lang}
+        onToggleLang={toggleLang}
+        inviteRef={inviteRef}
+        onNavigateCard={(slug) => navigate(`/${slug}`)}
+        onExitDashboard={(targetSlug) => {
+          navigate(targetSlug ? `/${targetSlug}` : '/');
+        }}
+      />
+    );
+  }
+
+  if (loadingCard) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+        <div className="w-full max-w-md bg-white border border-slate-200 rounded-3xl p-8 space-y-5">
+          <div className="w-28 h-28 rounded-full bg-slate-200 animate-pulse mx-auto" />
+          <div className="h-6 w-44 bg-slate-200 rounded animate-pulse mx-auto" />
+          <div className="h-4 w-56 bg-slate-100 rounded animate-pulse mx-auto" />
+          <div className="space-y-3 pt-4">
+            <div className="h-14 w-full bg-slate-100 rounded-2xl animate-pulse" />
+            <div className="h-14 w-full bg-slate-100 rounded-2xl animate-pulse" />
+            <div className="h-14 w-full bg-slate-100 rounded-2xl animate-pulse" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (notFound || !publicCard) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+        <div className="max-w-md w-full bg-white border border-slate-200 rounded-3xl p-8 text-center shadow-sm">
+          <h1 className="text-xl font-bold text-slate-900 mb-2">
+            {t.cardNotFoundTitle}
+          </h1>
+          <p className="text-sm text-slate-600 mb-6">{t.cardNotFoundDesc}</p>
+          <div className="flex flex-col sm:flex-row gap-2.5 justify-center">
+            <button
+              type="button"
+              onClick={() => navigate('/')}
+              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 cursor-pointer"
+            >
+              {t.goHome}
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/dashboard')}
+              className="min-h-[44px] px-5 py-2.5 rounded-xl border border-slate-200 text-slate-800 text-sm font-semibold hover:bg-slate-50 cursor-pointer"
+            >
+              {t.createCard}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <PublicCardView
+      card={publicCard}
+      links={publicLinks}
+      lang={lang}
+      onToggleLang={toggleLang}
+      inviteRef={inviteRef}
+      onNavigateCard={(slug) => navigate(`/${slug}`)}
+      onNavigateDashboard={(refSlug) =>
+        navigate('/dashboard', refSlug || publicCard.slug)
+      }
+      isSignedIn={Boolean(user)}
+      isDemo={isDemo}
+      onRecordClick={(linkId) => {
+        if (!isDemo && publicCard) {
+          void recordLinkClick(publicCard.id, linkId);
+          setPublicCard((prev) =>
+            prev ? { ...prev, totalClicks: prev.totalClicks + 1 } : prev
+          );
+          setPublicLinks((prev) =>
+            prev.map((l) =>
+              l.id === linkId ? { ...l, clicksCount: l.clicksCount + 1 } : l
+            )
+          );
+        }
+      }}
+    />
+  );
+}

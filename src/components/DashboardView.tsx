@@ -1,0 +1,2274 @@
+import React, { useEffect, useRef, useState } from 'react';
+import QRCode from 'qrcode';
+import { User, signInWithPopup, signOut } from 'firebase/auth';
+import {
+  ArrowDown,
+  ArrowDownToLine,
+  ArrowUp,
+  ArrowUpToLine,
+  BarChart3,
+  Check,
+  Copy,
+  CreditCard,
+  Download,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  Globe,
+  GripVertical,
+  Link2,
+  LogOut,
+  Palette,
+  Pencil,
+  Plus,
+  QrCode,
+  Search,
+  Shield,
+  ShieldCheck,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
+import {
+  BusinessCard,
+  CardLink,
+  LangCode,
+  LayoutStyle,
+  LinkType,
+  PinPosition,
+  ThemeKey,
+  VALIDATION_LIMITS,
+} from '../types/card';
+import { auth, googleProvider } from '../lib/firebase';
+import {
+  addCardLink,
+  adminDeleteCard,
+  adminToggleCardPublished,
+  checkSlugAvailable,
+  createCardWithStarterLinks,
+  deleteCardLink,
+  fetchAllCardsForAdmin,
+  fetchOwnerCard,
+  fetchOwnerCardLinks,
+  fetchPublicCardSummaryBySlug,
+  reorderCardLinks,
+  syncUserProfile,
+  updateCardLink,
+  updateCardProfile,
+} from '../lib/cardService';
+import {
+  compressImageToDataUrl,
+  compressLandscapeCardImageToDataUrl,
+  DEFAULT_AVATAR_PATH,
+  getCustomSlugUrl,
+  getPermanentCardUrl,
+  normalizeSlug,
+  sortCardLinks,
+} from '../lib/cardUtils';
+import {
+  CARD_THEMES,
+  getSavedNightMode,
+  saveNightMode,
+  THEME_LIST,
+} from '../lib/themes';
+import { CHANNEL_META, ICON_OPTIONS, UI_TEXT } from '../lib/i18n';
+import { ChannelIcon } from './ChannelIcon';
+import { CardCanvas } from './CardCanvas';
+
+interface DashboardViewProps {
+  user: User | null;
+  authReady: boolean;
+  lang: LangCode;
+  onToggleLang: () => void;
+  inviteRef?: string | null;
+  onNavigateCard?: (slug: string) => void;
+  onExitDashboard: (targetSlug?: string) => void;
+}
+
+type DashboardTab = 'links' | 'appearance' | 'qr' | 'overview' | 'admin';
+
+const ADMIN_EMAIL = 'thrayanabil2026@gmail.com';
+
+export const DashboardView: React.FC<DashboardViewProps> = ({
+  user,
+  authReady,
+  lang,
+  onToggleLang,
+  inviteRef,
+  onNavigateCard,
+  onExitDashboard,
+}) => {
+  const t = UI_TEXT[lang];
+
+  const [loading, setLoading] = useState(false);
+  const [authError, setAuthError] = useState<string>('');
+  const [card, setCard] = useState<BusinessCard | null>(null);
+  const [links, setLinks] = useState<CardLink[]>([]);
+  const [activeTab, setActiveTab] = useState<DashboardTab>('links');
+  const [statusMessage, setStatusMessage] = useState<string>('');
+  const [errorMessage, setErrorMessage] = useState<string>('');
+
+  // Onboarding Form State (when user has no card yet)
+  const [obSlug, setObSlug] = useState('');
+  const [obFullName, setObFullName] = useState('');
+  const [obFullNameEn, setObFullNameEn] = useState('');
+  const [obJobTitle, setObJobTitle] = useState('');
+  const [obBio, setObBio] = useState('');
+  const [obTheme, setObTheme] = useState<ThemeKey>('blue');
+  const [obLayout, setObLayout] = useState<LayoutStyle>('classic');
+  const [obStarter, setObStarter] = useState(true);
+  const [obBusy, setObBusy] = useState(false);
+
+  // Profile & Design Draft State
+  const [draftSlug, setDraftSlug] = useState('');
+  const [draftFullName, setDraftFullName] = useState('');
+  const [draftFullNameEn, setDraftFullNameEn] = useState('');
+  const [draftJobTitle, setDraftJobTitle] = useState('');
+  const [draftJobTitleEn, setDraftJobTitleEn] = useState('');
+  const [draftBio, setDraftBio] = useState('');
+  const [draftBioEn, setDraftBioEn] = useState('');
+  const [draftAvatarUrl, setDraftAvatarUrl] = useState('');
+  const [draftCardImageUrl, setDraftCardImageUrl] = useState('');
+  const [draftTheme, setDraftTheme] = useState<ThemeKey>('blue');
+  const [draftLayout, setDraftLayout] = useState<LayoutStyle>('classic');
+  const [draftDefaultLang, setDraftDefaultLang] = useState<LangCode>('ar');
+  const [draftPublished, setDraftPublished] = useState(true);
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  // Link Modal State
+  const [linkModalOpen, setLinkModalOpen] = useState(false);
+  const [editingLink, setEditingLink] = useState<CardLink | null>(null);
+  const [linkType, setLinkType] = useState<LinkType>('whatsapp');
+  const [linkLabel, setLinkLabel] = useState('');
+  const [linkLabelEn, setLinkLabelEn] = useState('');
+  const [linkDesc, setLinkDesc] = useState('');
+  const [linkDescEn, setLinkDescEn] = useState('');
+  const [linkValue, setLinkValue] = useState('');
+  const [linkIcon, setLinkIcon] = useState('whatsapp');
+  const [linkPin, setLinkPin] = useState<PinPosition>('none');
+  const [savingLink, setSavingLink] = useState(false);
+
+  // Drag & Drop State
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+
+  // Preview Visitor Theme & Night Mode Override
+  const [previewTheme, setPreviewTheme] = useState<ThemeKey>('blue');
+  const [previewNightMode, setPreviewNightMode] = useState<boolean>(() =>
+    getSavedNightMode()
+  );
+
+  // QR Studio State
+  const [qrPngUrl, setQrPngUrl] = useState('');
+  const [qrSvgMarkup, setQrSvgMarkup] = useState('');
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  // Super Admin State
+  const isAdmin = Boolean(
+    user?.emailVerified && user.email?.toLowerCase() === ADMIN_EMAIL
+  );
+  const [adminCards, setAdminCards] = useState<BusinessCard[]>([]);
+  const [adminLoading, setAdminLoading] = useState(false);
+  const [adminSearch, setAdminSearch] = useState('');
+
+  const [inviterCard, setInviterCard] = useState<BusinessCard | null>(null);
+  const [inviterImgErr, setInviterImgErr] = useState(false);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const cardImageInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const cleanRef = (inviteRef || '').trim().toLowerCase();
+    setInviterImgErr(false);
+    if (!cleanRef || card) {
+      if (!cleanRef) setInviterCard(null);
+      return;
+    }
+    let cancelled = false;
+    void fetchPublicCardSummaryBySlug(cleanRef).then((found) => {
+      if (!cancelled) {
+        setInviterCard(found);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [inviteRef, card]);
+
+  const hydrateDraftFromCard = (c: BusinessCard) => {
+    setDraftSlug(c.slug);
+    setDraftFullName(c.fullName);
+    setDraftFullNameEn(c.fullNameEn || '');
+    setDraftJobTitle(c.jobTitle);
+    setDraftJobTitleEn(c.jobTitleEn || '');
+    setDraftBio(c.bio);
+    setDraftBioEn(c.bioEn || '');
+    setDraftAvatarUrl(c.avatarUrl);
+    setDraftCardImageUrl(c.businessCardImageUrl || '');
+    setDraftTheme(c.defaultTheme);
+    setDraftLayout(c.layoutStyle);
+    setDraftDefaultLang(c.defaultLang);
+    setDraftPublished(c.isPublished);
+    setPreviewTheme(c.defaultTheme);
+  };
+
+  useEffect(() => {
+    if (!authReady || !user) {
+      setCard(null);
+      setLinks([]);
+      return;
+    }
+
+    let cancelled = false;
+    const loadOwnerWorkspace = async () => {
+      setLoading(true);
+      setErrorMessage('');
+      try {
+        await syncUserProfile(user);
+        const ownerCard = await fetchOwnerCard(user.uid);
+        if (cancelled) return;
+        if (ownerCard) {
+          setCard(ownerCard);
+          hydrateDraftFromCard(ownerCard);
+          const ownerLinks = await fetchOwnerCardLinks(ownerCard.id);
+          if (!cancelled) {
+            setLinks(ownerLinks);
+          }
+        } else {
+          setCard(null);
+          setObFullName(user.displayName || '');
+          const suggested = normalizeSlug(
+            (user.email || user.displayName || 'user').split('@')[0]
+          );
+          setObSlug(suggested.length >= 2 ? suggested : 'card');
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setErrorMessage(err instanceof Error ? err.message : 'Failed to load dashboard');
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    void loadOwnerWorkspace();
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, user]);
+
+  useEffect(() => {
+    if (!card) return;
+    const permanentUrl = getPermanentCardUrl(card.id);
+    let active = true;
+
+    QRCode.toDataURL(permanentUrl, {
+      width: 640,
+      margin: 2,
+      color: { dark: '#0f172a', light: '#ffffff' },
+    })
+      .then((url) => {
+        if (active) setQrPngUrl(url);
+      })
+      .catch(() => {});
+
+    QRCode.toString(permanentUrl, {
+      type: 'svg',
+      margin: 2,
+      color: { dark: '#0f172a', light: '#ffffff' },
+    })
+      .then((svg) => {
+        if (active) setQrSvgMarkup(svg);
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [card?.id]);
+
+  useEffect(() => {
+    if (!isAdmin || activeTab !== 'admin') return;
+    let cancelled = false;
+    setAdminLoading(true);
+    fetchAllCardsForAdmin()
+      .then((list) => {
+        if (!cancelled) setAdminCards(list);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setErrorMessage(err instanceof Error ? err.message : 'Failed to load admin cards');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setAdminLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isAdmin, activeTab]);
+
+  const showToast = (msg: string) => {
+    setStatusMessage(msg);
+    setTimeout(() => setStatusMessage(''), 2500);
+  };
+
+  const handleGoogleSignIn = async () => {
+    setAuthError('');
+    try {
+      const result = await signInWithPopup(auth, googleProvider);
+      if (!result.user.emailVerified) {
+        setAuthError(t.verifyEmailError);
+        await signOut(auth);
+      }
+    } catch (err) {
+      console.error('Sign in failed:', err);
+      setAuthError(t.authError);
+    }
+  };
+
+  const handleSignOut = async () => {
+    await signOut(auth);
+    setCard(null);
+    setLinks([]);
+  };
+
+  const handleCreateCard = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    setErrorMessage('');
+
+    const cleanSlug = normalizeSlug(obSlug);
+    if (cleanSlug.length < VALIDATION_LIMITS.SLUG_MIN) {
+      setErrorMessage(t.slugInvalid);
+      return;
+    }
+
+    setObBusy(true);
+    try {
+      const available = await checkSlugAvailable(cleanSlug);
+      if (!available) {
+        setErrorMessage(t.slugTaken);
+        setObBusy(false);
+        return;
+      }
+
+      const starterLinks = obStarter
+        ? [
+            {
+              type: 'phone' as LinkType,
+              label: lang === 'ar' ? 'اتصل بي' : 'Call Me',
+              labelEn: 'Call Me',
+              value: '+966500000000',
+              icon: 'phone',
+            },
+            {
+              type: 'whatsapp' as LinkType,
+              label: lang === 'ar' ? 'تواصل عبر واتساب' : 'WhatsApp',
+              labelEn: 'WhatsApp',
+              value: '+966500000000',
+              icon: 'whatsapp',
+            },
+            {
+              type: 'website' as LinkType,
+              label: lang === 'ar' ? 'موقعي الإلكتروني' : 'My Website',
+              labelEn: 'My Website',
+              value: 'https://zadtoo.com',
+              icon: 'globe',
+            },
+          ]
+        : [];
+
+      const created = await createCardWithStarterLinks(
+        user.uid,
+        {
+          slug: cleanSlug,
+          fullName: obFullName.trim() || user.displayName || 'My Card',
+          fullNameEn: obFullNameEn.trim(),
+          jobTitle: obJobTitle.trim(),
+          bio: obBio.trim(),
+          avatarUrl: user.photoURL || DEFAULT_AVATAR_PATH,
+          defaultTheme: obTheme,
+          layoutStyle: obLayout,
+          defaultLang: lang,
+        },
+        starterLinks
+      );
+
+      setCard(created);
+      hydrateDraftFromCard(created);
+      const ownerLinks = await fetchOwnerCardLinks(created.id);
+      setLinks(ownerLinks);
+      showToast(t.saved);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to create card');
+    } finally {
+      setObBusy(false);
+    }
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || !card) return;
+    setErrorMessage('');
+
+    const cleanSlug = normalizeSlug(draftSlug);
+    if (cleanSlug.length < VALIDATION_LIMITS.SLUG_MIN) {
+      setErrorMessage(t.slugInvalid);
+      return;
+    }
+
+    setSavingProfile(true);
+    try {
+      if (cleanSlug !== card.slug) {
+        const available = await checkSlugAvailable(cleanSlug);
+        if (!available) {
+          setErrorMessage(t.slugTaken);
+          setSavingProfile(false);
+          return;
+        }
+      }
+
+      await updateCardProfile(user.uid, card.id, card.slug, {
+        slug: cleanSlug,
+        fullName: draftFullName.trim() || card.fullName,
+        fullNameEn: draftFullNameEn.trim(),
+        jobTitle: draftJobTitle.trim(),
+        jobTitleEn: draftJobTitleEn.trim(),
+        bio: draftBio.trim(),
+        bioEn: draftBioEn.trim(),
+        avatarUrl: draftAvatarUrl.trim() || DEFAULT_AVATAR_PATH,
+        businessCardImageUrl: draftCardImageUrl.trim(),
+        defaultTheme: draftTheme,
+        layoutStyle: draftLayout,
+        defaultLang: draftDefaultLang,
+        isPublished: draftPublished,
+      });
+
+      const updatedCard: BusinessCard = {
+        ...card,
+        slug: cleanSlug,
+        fullName: draftFullName.trim() || card.fullName,
+        fullNameEn: draftFullNameEn.trim(),
+        jobTitle: draftJobTitle.trim(),
+        jobTitleEn: draftJobTitleEn.trim(),
+        bio: draftBio.trim(),
+        bioEn: draftBioEn.trim(),
+        avatarUrl: draftAvatarUrl.trim() || DEFAULT_AVATAR_PATH,
+        businessCardImageUrl: draftCardImageUrl.trim(),
+        defaultTheme: draftTheme,
+        layoutStyle: draftLayout,
+        defaultLang: draftDefaultLang,
+        isPublished: draftPublished,
+      };
+      setCard(updatedCard);
+      setDraftSlug(cleanSlug);
+      setPreviewTheme(draftTheme);
+      showToast(t.saved);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to update profile');
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageToDataUrl(file);
+      setDraftAvatarUrl(dataUrl);
+    } catch {
+      setErrorMessage('تعذر معالجة الصورة المختارة');
+    }
+  };
+
+  const handleCardImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await compressLandscapeCardImageToDataUrl(file);
+      setDraftCardImageUrl(dataUrl);
+    } catch {
+      setErrorMessage('تعذر معالجة صورة الكارت الشخصي');
+    }
+  };
+
+  const openAddLinkModal = () => {
+    setEditingLink(null);
+    setLinkType('whatsapp');
+    setLinkLabel(lang === 'ar' ? CHANNEL_META.whatsapp.labelAr : CHANNEL_META.whatsapp.labelEn);
+    setLinkLabelEn(CHANNEL_META.whatsapp.labelEn);
+    setLinkDesc('');
+    setLinkDescEn('');
+    setLinkValue('');
+    setLinkIcon(CHANNEL_META.whatsapp.defaultIcon);
+    setLinkPin('none');
+    setLinkModalOpen(true);
+  };
+
+  const openEditLinkModal = (item: CardLink) => {
+    setEditingLink(item);
+    setLinkType(item.type);
+    setLinkLabel(item.label);
+    setLinkLabelEn(item.labelEn || '');
+    setLinkDesc(item.description || '');
+    setLinkDescEn(item.descriptionEn || '');
+    setLinkValue(item.value);
+    setLinkIcon(item.icon);
+    setLinkPin(item.pinPosition || 'none');
+    setLinkModalOpen(true);
+  };
+
+  const handleChannelTypeChange = (nextType: LinkType) => {
+    setLinkType(nextType);
+    if (!editingLink) {
+      setLinkLabel(lang === 'ar' ? CHANNEL_META[nextType].labelAr : CHANNEL_META[nextType].labelEn);
+      setLinkLabelEn(CHANNEL_META[nextType].labelEn);
+      setLinkIcon(CHANNEL_META[nextType].defaultIcon);
+    }
+  };
+
+  const handleSaveLink = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || !card) return;
+    if (!linkLabel.trim() || !linkValue.trim()) return;
+
+    setSavingLink(true);
+    try {
+      if (editingLink) {
+        await updateCardLink(card.id, editingLink.id, {
+          type: linkType,
+          label: linkLabel.trim(),
+          labelEn: linkLabelEn.trim(),
+          description: linkDesc.trim(),
+          descriptionEn: linkDescEn.trim(),
+          value: linkValue.trim(),
+          icon: linkIcon,
+          pinPosition: linkPin,
+        });
+        setLinks((prev) =>
+          sortCardLinks(
+            prev.map((l) =>
+              l.id === editingLink.id
+                ? {
+                    ...l,
+                    type: linkType,
+                    label: linkLabel.trim(),
+                    labelEn: linkLabelEn.trim(),
+                    description: linkDesc.trim(),
+                    descriptionEn: linkDescEn.trim(),
+                    value: linkValue.trim(),
+                    icon: linkIcon,
+                    pinPosition: linkPin,
+                  }
+                : l
+            )
+          )
+        );
+      } else {
+        const nextOrder = links.length;
+        const created = await addCardLink(user.uid, card.id, {
+          type: linkType,
+          label: linkLabel.trim(),
+          labelEn: linkLabelEn.trim(),
+          description: linkDesc.trim(),
+          descriptionEn: linkDescEn.trim(),
+          value: linkValue.trim(),
+          icon: linkIcon,
+          sortOrder: nextOrder,
+          pinPosition: linkPin,
+        });
+        setLinks((prev) => sortCardLinks([...prev, created]));
+      }
+      setLinkModalOpen(false);
+      showToast(t.saved);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to save link');
+    } finally {
+      setSavingLink(false);
+    }
+  };
+
+  const handleToggleLinkActive = async (item: CardLink) => {
+    if (!card) return;
+    const nextActive = !item.isActive;
+    setLinks((prev) =>
+      prev.map((l) => (l.id === item.id ? { ...l, isActive: nextActive } : l))
+    );
+    try {
+      await updateCardLink(card.id, item.id, { isActive: nextActive });
+    } catch (err) {
+      setLinks((prev) =>
+        prev.map((l) => (l.id === item.id ? { ...l, isActive: item.isActive } : l))
+      );
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to update visibility');
+    }
+  };
+
+  const handleSetPinPosition = async (item: CardLink, targetPin: PinPosition) => {
+    if (!card) return;
+    const nextPin: PinPosition = item.pinPosition === targetPin ? 'none' : targetPin;
+    const prevLinks = links;
+    const updated = sortCardLinks(
+      links.map((l) => (l.id === item.id ? { ...l, pinPosition: nextPin } : l))
+    ).map((l, idx) => ({ ...l, sortOrder: idx }));
+    setLinks(updated);
+    try {
+      await updateCardLink(card.id, item.id, { pinPosition: nextPin });
+      await reorderCardLinks(card.id, updated);
+      showToast(t.saved);
+    } catch (err) {
+      setLinks(prevLinks);
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to update pin');
+    }
+  };
+
+  const handleDeleteLink = async (item: CardLink) => {
+    if (!card) return;
+    const prevLinks = links;
+    const filtered = links.filter((l) => l.id !== item.id);
+    setLinks(filtered);
+    try {
+      await deleteCardLink(card.id, item.id);
+      if (filtered.length > 0) {
+        await reorderCardLinks(card.id, filtered);
+      }
+      showToast(t.saved);
+    } catch (err) {
+      setLinks(prevLinks);
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to delete link');
+    }
+  };
+
+  const applyReorder = async (fromIdx: number, toIdx: number) => {
+    if (!card || fromIdx === toIdx || toIdx < 0 || toIdx >= links.length) return;
+    const reordered = [...links];
+    const [moved] = reordered.splice(fromIdx, 1);
+    reordered.splice(toIdx, 0, moved);
+    const normalized = sortCardLinks(
+      reordered.map((item, idx) => ({ ...item, sortOrder: idx }))
+    );
+    setLinks(normalized);
+    try {
+      await reorderCardLinks(card.id, normalized);
+      showToast(t.saved);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to reorder links');
+    }
+  };
+
+  const handleCopyText = async (key: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey(null), 2000);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleDownloadQrPng = () => {
+    if (!qrPngUrl || !card) return;
+    const a = document.createElement('a');
+    a.href = qrPngUrl;
+    a.download = `qr-zadtoo-${card.slug}.png`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  };
+
+  const handleDownloadQrSvg = () => {
+    if (!qrSvgMarkup || !card) return;
+    const blob = new Blob([qrSvgMarkup], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `qr-zadtoo-${card.slug}.svg`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleAdminTogglePublish = async (target: BusinessCard) => {
+    const next = !target.isPublished;
+    setAdminCards((prev) =>
+      prev.map((c) => (c.id === target.id ? { ...c, isPublished: next } : c))
+    );
+    try {
+      await adminToggleCardPublished(target.id, next);
+      if (card && card.id === target.id) {
+        setCard({ ...card, isPublished: next });
+        setDraftPublished(next);
+      }
+      showToast(t.saved);
+    } catch (err) {
+      setAdminCards((prev) =>
+        prev.map((c) => (c.id === target.id ? { ...c, isPublished: target.isPublished } : c))
+      );
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to update card');
+    }
+  };
+
+  const handleAdminDelete = async (target: BusinessCard) => {
+    const prevList = adminCards;
+    setAdminCards((prev) => prev.filter((c) => c.id !== target.id));
+    try {
+      await adminDeleteCard(target.id, target.slug);
+      if (card && card.id === target.id) {
+        setCard(null);
+        setLinks([]);
+      }
+      showToast(t.saved);
+    } catch (err) {
+      setAdminCards(prevList);
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to delete card');
+    }
+  };
+
+  // Auth loading state
+  if (!authReady || loading) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center px-4">
+        <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
+          <div className="h-6 w-40 bg-slate-200 rounded animate-pulse mx-auto" />
+          <div className="h-4 w-64 bg-slate-100 rounded animate-pulse mx-auto" />
+          <div className="h-11 w-full bg-slate-200 rounded-xl animate-pulse" />
+        </div>
+      </div>
+    );
+  }
+
+  const inviterDisplayName = inviterCard
+    ? lang === 'en' && inviterCard.fullNameEn?.trim()
+      ? inviterCard.fullNameEn
+      : inviterCard.fullName
+    : '';
+
+  const renderInviterBanner = () => {
+    if (!inviterCard) return null;
+    const initials = inviterDisplayName
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((p) => p[0] || '')
+      .join('')
+      .toUpperCase();
+
+    return (
+      <div className="mb-5 p-3.5 rounded-2xl border border-slate-200 bg-slate-50/90 flex items-center gap-3 text-start">
+        <a
+          href={`/${inviterCard.slug}`}
+          onClick={(e) => {
+            if (onNavigateCard) {
+              e.preventDefault();
+              onNavigateCard(inviterCard.slug);
+            }
+          }}
+          className="w-11 h-11 rounded-full overflow-hidden border border-slate-200 bg-white flex items-center justify-center shrink-0"
+        >
+          {inviterCard.avatarUrl && !inviterImgErr ? (
+            <img
+              src={inviterCard.avatarUrl}
+              alt={inviterDisplayName}
+              referrerPolicy="no-referrer"
+              onError={() => setInviterImgErr(true)}
+              className="w-full h-full object-cover"
+            />
+          ) : (
+            <span className="text-xs font-bold text-slate-700">{initials || 'QR'}</span>
+          )}
+        </a>
+        <div className="min-w-0 flex-1">
+          <div className="text-xs font-semibold text-slate-500">
+            {t.invitedByLabel}
+          </div>
+          <div className="text-sm font-bold text-slate-900 truncate">
+            {inviterDisplayName}
+          </div>
+          <a
+            href={`/${inviterCard.slug}`}
+            onClick={(e) => {
+              if (onNavigateCard) {
+                e.preventDefault();
+                onNavigateCard(inviterCard.slug);
+              }
+            }}
+            className="inline-flex items-center gap-1 text-xs font-mono-tabular text-blue-700 hover:underline mt-0.5"
+            dir="ltr"
+          >
+            <span>QR.Zadtoo.com/{inviterCard.slug}</span>
+            <ExternalLink className="w-3 h-3 shrink-0" />
+          </a>
+        </div>
+      </div>
+    );
+  };
+
+  // Unauthenticated Sign-In Screen
+  if (!user) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex flex-col">
+        <header className="w-full border-b border-slate-200 bg-white">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-8">
+            <button
+              type="button"
+              onClick={() => onExitDashboard()}
+              className="text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {t.brand}
+            </button>
+            <nav className="flex items-center gap-6 text-sm font-medium text-slate-600">
+              <button
+                type="button"
+                onClick={onToggleLang}
+                className="hover:text-slate-900 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {lang === 'ar' ? 'English' : 'العربية'}
+              </button>
+            </nav>
+            <button
+              type="button"
+              onClick={() => onExitDashboard(inviterCard?.slug)}
+              className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {t.backToCard}
+            </button>
+          </div>
+        </header>
+
+        <main className="flex-1 flex items-center justify-center px-4 py-12">
+          <div className="w-full max-w-md bg-white border border-slate-200 rounded-3xl p-8 shadow-sm text-center">
+            {renderInviterBanner()}
+            <div className="w-14 h-14 rounded-2xl bg-slate-900 text-white flex items-center justify-center mx-auto mb-5">
+              <QrCode className="w-7 h-7" />
+            </div>
+            <h1 className="text-xl font-bold text-slate-900 text-balance mb-2">
+              {t.signInTitle}
+            </h1>
+            <p className="text-sm text-slate-600 leading-relaxed mb-6">
+              {t.signInSubtitle}
+            </p>
+
+            {authError && (
+              <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
+                {authError}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={handleGoogleSignIn}
+              className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold flex items-center justify-center gap-3 transition-colors cursor-pointer"
+            >
+              <svg className="w-5 h-5" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  fill="#EA4335"
+                  d="M12 5c1.6 0 3 .6 4.1 1.6l3.1-3.1C17.3 1.7 14.8 1 12 1 7.4 1 3.5 3.6 1.6 7.4l3.7 2.8C6.2 7.2 8.9 5 12 5z"
+                />
+                <path
+                  fill="#4285F4"
+                  d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.6l3.7 2.9c2.2-2 3.7-5 3.7-8.7z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.3 14.8c-.2-.7-.4-1.5-.4-2.3s.2-1.6.4-2.3L1.6 7.4C.6 9.4 0 11.6 0 14s.6 4.6 1.6 6.6l3.7-2.8z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 24c3.2 0 6-1.1 8-2.9l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3.1 0-5.8-2.1-6.7-5l-3.7 2.8C3.5 21.4 7.4 24 12 24z"
+                />
+              </svg>
+              <span>{t.signInGoogle}</span>
+            </button>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  // Signed-in Onboarding (No Card Created Yet)
+  if (!card) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex flex-col">
+        <header className="w-full border-b border-slate-200 bg-white">
+          <div className="max-w-5xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-8">
+            <span className="text-lg font-bold text-slate-900 whitespace-nowrap shrink-0">
+              {t.brand}
+            </span>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={onToggleLang}
+                className="text-sm text-slate-600 hover:text-slate-900 whitespace-nowrap cursor-pointer"
+              >
+                {lang === 'ar' ? 'English' : 'العربية'}
+              </button>
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap cursor-pointer"
+              >
+                {t.signOut}
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <main className="flex-1 max-w-2xl w-full mx-auto px-4 py-10">
+          <form
+            onSubmit={handleCreateCard}
+            className="bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 shadow-sm space-y-5"
+          >
+            {renderInviterBanner()}
+            <div>
+              <h1 className="text-2xl font-bold text-slate-900">{t.onboardingTitle}</h1>
+              <p className="text-sm text-slate-600 mt-1">{t.onboardingSubtitle}</p>
+            </div>
+
+            {errorMessage && (
+              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
+                {errorMessage}
+              </div>
+            )}
+
+            <div>
+              <label className="block text-sm font-semibold text-slate-800 mb-1.5">
+                {t.slugLabel}
+              </label>
+              <div
+                className="flex items-center rounded-xl border border-slate-300 overflow-hidden bg-slate-50 focus-within:border-slate-900 focus-within:bg-white"
+                dir="ltr"
+              >
+                <span className="px-3 py-2.5 text-xs font-mono-tabular text-slate-500 border-r border-slate-200 bg-slate-100">
+                  QR.Zadtoo.com/
+                </span>
+                <input
+                  type="text"
+                  required
+                  value={obSlug}
+                  onChange={(e) => setObSlug(normalizeSlug(e.target.value))}
+                  maxLength={VALIDATION_LIMITS.SLUG_MAX}
+                  placeholder="nabil"
+                  className="flex-1 px-3 py-2.5 text-sm font-mono-tabular bg-transparent outline-none text-slate-900"
+                />
+              </div>
+              <p className="text-xs text-slate-500 mt-1">{t.slugHint}</p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-semibold text-slate-800 mb-1.5">
+                  {t.fullNameAr}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={obFullName}
+                  onChange={(e) => setObFullName(e.target.value)}
+                  maxLength={VALIDATION_LIMITS.FULL_NAME_MAX}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:border-slate-900 outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-semibold text-slate-800 mb-1.5">
+                  {t.fullNameEn}
+                </label>
+                <input
+                  type="text"
+                  value={obFullNameEn}
+                  onChange={(e) => setObFullNameEn(e.target.value)}
+                  maxLength={VALIDATION_LIMITS.FULL_NAME_MAX}
+                  dir="ltr"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:border-slate-900 outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-semibold text-slate-800 mb-1.5">
+                {t.jobTitleAr}
+              </label>
+              <input
+                type="text"
+                value={obJobTitle}
+                onChange={(e) => setObJobTitle(e.target.value)}
+                maxLength={VALIDATION_LIMITS.JOB_TITLE_MAX}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:border-slate-900 outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-semibold text-slate-800 mb-1.5">
+                {t.bioAr}
+              </label>
+              <textarea
+                rows={3}
+                value={obBio}
+                onChange={(e) => setObBio(e.target.value)}
+                maxLength={VALIDATION_LIMITS.BIO_MAX}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:border-slate-900 outline-none resize-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-semibold text-slate-800 mb-2">
+                  {t.defaultThemeLabel}
+                </label>
+                <div className="flex items-center flex-wrap gap-2">
+                  {THEME_LIST.map((item) => (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => setObTheme(item.key)}
+                      aria-label={lang === 'ar' ? item.labelAr : item.labelEn}
+                      className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition-transform ${
+                        obTheme === item.key
+                          ? 'ring-2 ring-offset-2 ring-slate-900 scale-110'
+                          : 'border border-black/10'
+                      }`}
+                      style={{ backgroundColor: item.swatchHex }}
+                    >
+                      {obTheme === item.key && <Check className="w-4 h-4 text-white" />}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-semibold text-slate-800 mb-2">
+                  {t.layoutStyleLabel}
+                </label>
+                <select
+                  value={obLayout}
+                  onChange={(e) => setObLayout(e.target.value as LayoutStyle)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white outline-none"
+                >
+                  <option value="classic">{t.layoutClassic}</option>
+                  <option value="modern">{t.layoutModern}</option>
+                  <option value="executive">{t.layoutExecutive}</option>
+                </select>
+              </div>
+            </div>
+
+            <label className="flex items-center gap-2.5 text-sm text-slate-700 cursor-pointer pt-1">
+              <input
+                type="checkbox"
+                checked={obStarter}
+                onChange={(e) => setObStarter(e.target.checked)}
+                className="w-4 h-4 rounded accent-slate-900"
+              />
+              <span>{t.includeStarterLinks}</span>
+            </label>
+
+            <button
+              type="submit"
+              disabled={obBusy}
+              className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white text-sm font-bold cursor-pointer transition-colors"
+            >
+              {obBusy ? t.saving : t.createMyCardBtn}
+            </button>
+          </form>
+        </main>
+      </div>
+    );
+  }
+
+  // Live Draft Preview Card Object
+  const previewCard: BusinessCard = {
+    ...card,
+    slug: draftSlug || card.slug,
+    fullName: draftFullName || card.fullName,
+    fullNameEn: draftFullNameEn,
+    jobTitle: draftJobTitle,
+    jobTitleEn: draftJobTitleEn,
+    bio: draftBio,
+    bioEn: draftBioEn,
+    avatarUrl: draftAvatarUrl || card.avatarUrl,
+    businessCardImageUrl: draftCardImageUrl.trim() || undefined,
+    defaultTheme: draftTheme,
+    layoutStyle: draftLayout,
+    defaultLang: draftDefaultLang,
+    isPublished: draftPublished,
+  };
+
+  const activeLinksCount = links.filter((l) => l.isActive).length;
+  const ctr =
+    card.viewsCount > 0
+      ? Math.min(100, Math.round((card.totalClicks / card.viewsCount) * 100))
+      : 0;
+  const maxLinkClicks = Math.max(1, ...links.map((l) => l.clicksCount));
+
+  const navItems: { id: DashboardTab; label: string; icon: React.ReactNode }[] = [
+    { id: 'links', label: t.tabLinks, icon: <Link2 className="w-4 h-4" /> },
+    { id: 'appearance', label: t.tabAppearance, icon: <Palette className="w-4 h-4" /> },
+    { id: 'qr', label: t.tabQr, icon: <QrCode className="w-4 h-4" /> },
+    { id: 'overview', label: t.tabOverview, icon: <BarChart3 className="w-4 h-4" /> },
+    ...(isAdmin
+      ? [{ id: 'admin' as DashboardTab, label: t.tabAdmin, icon: <Shield className="w-4 h-4" /> }]
+      : []),
+  ];
+
+  const filteredAdminCards = adminCards.filter((c) => {
+    const q = adminSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      c.fullName.toLowerCase().includes(q) ||
+      (c.fullNameEn || '').toLowerCase().includes(q) ||
+      c.slug.toLowerCase().includes(q)
+    );
+  });
+
+  return (
+    <div className="min-h-screen bg-slate-50 flex flex-col">
+      {/* Top SaaS Header */}
+      <header className="w-full bg-white border-b border-slate-200 sticky top-0 z-30">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-6">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => onExitDashboard(card.slug)}
+              className="text-lg font-bold text-slate-900 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {t.brand}
+            </button>
+            <span className="text-slate-300 hidden sm:inline">/</span>
+            <span className="text-sm font-medium text-slate-600 truncate hidden sm:inline">
+              {t.dashboard}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            {statusMessage && (
+              <span className="hidden md:inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg">
+                <Check className="w-3.5 h-3.5" />
+                <span>{statusMessage}</span>
+              </span>
+            )}
+
+            <button
+              type="button"
+              onClick={onToggleLang}
+              className="min-h-[40px] px-2.5 text-xs font-semibold text-slate-600 hover:text-slate-900 flex items-center gap-1 whitespace-nowrap cursor-pointer"
+            >
+              <Globe className="w-4 h-4" />
+              <span>{lang === 'ar' ? 'EN' : 'AR'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onExitDashboard(card.slug)}
+              className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+            >
+              <span>{t.viewCard}</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSignOut}
+              title={t.signOut}
+              aria-label={t.signOut}
+              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Workspace */}
+      <div className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6">
+        {errorMessage && (
+          <div className="mb-4 p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-center justify-between gap-2">
+            <span>{errorMessage}</span>
+            <button
+              type="button"
+              onClick={() => setErrorMessage('')}
+              className="text-red-500 hover:text-red-800 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        <div className="flex flex-col lg:flex-row gap-6 items-start">
+          {/* Sidebar Navigation */}
+          <aside className="w-full lg:w-60 shrink-0 bg-white border border-slate-200 rounded-2xl p-2">
+            <nav className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-1 gap-1">
+              {navItems.map((item) => {
+                const active = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setActiveTab(item.id)}
+                    className={`min-h-[44px] px-3.5 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-2.5 transition-colors cursor-pointer whitespace-nowrap ${
+                      active
+                        ? 'bg-slate-900 text-white'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    }`}
+                  >
+                    {item.icon}
+                    <span className="truncate">{item.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+
+            <div className="hidden lg:block mt-4 pt-4 px-3 pb-2 border-t border-slate-100">
+              <div className="text-xs text-slate-500">{t.customShortUrl}</div>
+              <div className="text-xs font-mono-tabular text-slate-900 font-semibold mt-0.5 truncate" dir="ltr">
+                QR.Zadtoo.com/{card.slug}
+              </div>
+            </div>
+          </aside>
+
+          {/* Center Panel */}
+          <section className="flex-1 w-full min-w-0 space-y-6">
+            {/* TAB 1: LINKS MANAGER */}
+            {activeTab === 'links' && (
+              <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6">
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+                  <div>
+                    <h2 className="text-lg font-bold text-slate-900">{t.tabLinks}</h2>
+                    <p className="text-xs text-slate-500 mt-0.5">{t.dragToReorder}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={openAddLinkModal}
+                    className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>{t.addLink}</span>
+                  </button>
+                </div>
+
+                {links.length === 0 ? (
+                  <div className="border border-dashed border-slate-300 rounded-2xl p-10 text-center">
+                    <p className="text-sm text-slate-600 mb-4">{t.noLinksYet}</p>
+                    <button
+                      type="button"
+                      onClick={openAddLinkModal}
+                      className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-900 text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>{t.addFirstLink}</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {links.map((item, idx) => (
+                      <div
+                        key={item.id}
+                        draggable
+                        onDragStart={() => setDragIndex(idx)}
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          setDragOverIndex(idx);
+                        }}
+                        onDragLeave={() => setDragOverIndex(null)}
+                        onDrop={() => {
+                          if (dragIndex !== null) {
+                            void applyReorder(dragIndex, idx);
+                          }
+                          setDragIndex(null);
+                          setDragOverIndex(null);
+                        }}
+                        onDragEnd={() => {
+                          setDragIndex(null);
+                          setDragOverIndex(null);
+                        }}
+                        className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-xl border transition-colors ${
+                          dragOverIndex === idx
+                            ? 'border-slate-900 bg-slate-50'
+                            : item.isActive
+                              ? 'border-slate-200 bg-white'
+                              : 'border-slate-200/70 bg-slate-50/70 opacity-65'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span
+                            className="text-slate-400 cursor-grab active:cursor-grabbing shrink-0"
+                            aria-hidden="true"
+                          >
+                            <GripVertical className="w-5 h-5" />
+                          </span>
+
+                          <span className="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+                            <ChannelIcon icon={item.icon} className="w-4 h-4" />
+                          </span>
+
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="text-sm font-bold text-slate-900 truncate">
+                                {item.label}
+                              </span>
+                              {item.pinPosition === 'top' && (
+                                <span className="text-[11px] font-semibold text-blue-700 shrink-0">
+                                  · {t.pinnedTopBadge}
+                                </span>
+                              )}
+                              {item.pinPosition === 'bottom' && (
+                                <span className="text-[11px] font-semibold text-amber-700 shrink-0">
+                                  · {t.pinnedBottomBadge}
+                                </span>
+                              )}
+                            </div>
+                            {item.description && (
+                              <div className="text-xs text-slate-600 truncate">
+                                {item.description}
+                              </div>
+                            )}
+                            <div className="text-xs text-slate-400 truncate font-mono-tabular" dir="ltr">
+                              {item.value}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-end gap-1 shrink-0 flex-wrap">
+                          <span className="hidden md:inline text-xs text-slate-500 tabular-nums px-2">
+                            {item.clicksCount} {t.clicks}
+                          </span>
+
+                          {/* Pin to Top / Pin to Bottom */}
+                          <button
+                            type="button"
+                            onClick={() => void handleSetPinPosition(item, 'top')}
+                            title={t.pinTop}
+                            aria-label={t.pinTop}
+                            className={`min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl border transition-colors cursor-pointer ${
+                              item.pinPosition === 'top'
+                                ? 'border-blue-300 bg-blue-50 text-blue-700'
+                                : 'border-slate-200 text-slate-500 hover:bg-slate-100'
+                            }`}
+                          >
+                            <ArrowUpToLine className="w-4 h-4" />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => void handleSetPinPosition(item, 'bottom')}
+                            title={t.pinBottom}
+                            aria-label={t.pinBottom}
+                            className={`min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl border transition-colors cursor-pointer ${
+                              item.pinPosition === 'bottom'
+                                ? 'border-amber-300 bg-amber-50 text-amber-700'
+                                : 'border-slate-200 text-slate-500 hover:bg-slate-100'
+                            }`}
+                          >
+                            <ArrowDownToLine className="w-4 h-4" />
+                          </button>
+
+                          {/* Accessible Move Up / Down (Mobile & Desktop) */}
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => void applyReorder(idx, idx - 1)}
+                            title={t.moveUp}
+                            aria-label={t.moveUp}
+                            className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
+                          >
+                            <ArrowUp className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === links.length - 1}
+                            onClick={() => void applyReorder(idx, idx + 1)}
+                            title={t.moveDown}
+                            aria-label={t.moveDown}
+                            className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
+                          >
+                            <ArrowDown className="w-4 h-4" />
+                          </button>
+
+                          {/* Visibility Toggle */}
+                          <button
+                            type="button"
+                            onClick={() => void handleToggleLinkActive(item)}
+                            title={item.isActive ? t.visibleOnCard : t.hiddenOnCard}
+                            aria-label={item.isActive ? t.visibleOnCard : t.hiddenOnCard}
+                            className={`min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl border transition-colors cursor-pointer ${
+                              item.isActive
+                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                                : 'border-slate-200 bg-white text-slate-400 hover:bg-slate-100'
+                            }`}
+                          >
+                            {item.isActive ? (
+                              <Eye className="w-4 h-4" />
+                            ) : (
+                              <EyeOff className="w-4 h-4" />
+                            )}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => openEditLinkModal(item)}
+                            aria-label={t.editLink}
+                            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteLink(item)}
+                            aria-label={t.deleteLink}
+                            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-slate-200 text-red-600 hover:bg-red-50 cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* TAB 2: PROFILE & APPEARANCE */}
+            {activeTab === 'appearance' && (
+              <form
+                onSubmit={handleSaveProfile}
+                className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-6"
+              >
+                <div className="flex items-center justify-between gap-4">
+                  <h2 className="text-lg font-bold text-slate-900">{t.tabAppearance}</h2>
+                  <button
+                    type="submit"
+                    disabled={savingProfile}
+                    className="min-h-[44px] px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white text-sm font-semibold cursor-pointer whitespace-nowrap"
+                  >
+                    {savingProfile ? t.saving : t.saveChanges}
+                  </button>
+                </div>
+
+                {/* Avatar Upload & URL */}
+                <div className="flex flex-col sm:flex-row items-center gap-4 pb-5 border-b border-slate-100">
+                  <div className="w-20 h-20 rounded-full overflow-hidden border border-slate-200 bg-slate-100 shrink-0">
+                    <img
+                      src={draftAvatarUrl || DEFAULT_AVATAR_PATH}
+                      alt={draftFullName}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div className="flex-1 w-full space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/*"
+                        onChange={handleAvatarUpload}
+                        className="hidden"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-800 flex items-center gap-2 cursor-pointer"
+                      >
+                        <Upload className="w-4 h-4" />
+                        <span>{t.uploadPhoto}</span>
+                      </button>
+                      <span className="text-xs text-slate-500">{t.avatarSection}</span>
+                    </div>
+                    <input
+                      type="text"
+                      value={draftAvatarUrl.startsWith('data:') ? '' : draftAvatarUrl}
+                      onChange={(e) => setDraftAvatarUrl(e.target.value)}
+                      placeholder={t.avatarUrlPlaceholder}
+                      dir="ltr"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono-tabular outline-none focus:border-slate-900"
+                    />
+                  </div>
+                </div>
+
+                {/* Rectangular Business Card Image Upload & URL */}
+                <div className="flex flex-col sm:flex-row items-center gap-4 pb-5 border-b border-slate-100">
+                  <div className="w-36 aspect-[16/10] rounded-xl overflow-hidden border border-slate-200 bg-slate-50 shrink-0 flex items-center justify-center">
+                    {draftCardImageUrl ? (
+                      <img
+                        src={draftCardImageUrl}
+                        alt={t.businessCardImageSection}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <CreditCard className="w-6 h-6 text-slate-400" />
+                    )}
+                  </div>
+                  <div className="flex-1 w-full space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        ref={cardImageInputRef}
+                        type="file"
+                        accept="image/*"
+                        onChange={handleCardImageUpload}
+                        className="hidden"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => cardImageInputRef.current?.click()}
+                        className="min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-800 flex items-center gap-2 cursor-pointer"
+                      >
+                        <Upload className="w-4 h-4" />
+                        <span>{t.uploadCardImage}</span>
+                      </button>
+                      {draftCardImageUrl && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDraftCardImageUrl('');
+                            if (cardImageInputRef.current) {
+                              cardImageInputRef.current.value = '';
+                            }
+                          }}
+                          className="min-h-[40px] px-3 py-2 rounded-xl border border-red-200 bg-red-50/70 hover:bg-red-100 text-xs font-semibold text-red-700 flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>{t.removeCardImage}</span>
+                        </button>
+                      )}
+                      <span className="text-xs text-slate-500">
+                        {t.businessCardImageSection}
+                      </span>
+                    </div>
+                    <input
+                      type="text"
+                      value={draftCardImageUrl.startsWith('data:') ? '' : draftCardImageUrl}
+                      onChange={(e) => setDraftCardImageUrl(e.target.value)}
+                      placeholder={t.cardImageUrlPlaceholder}
+                      dir="ltr"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono-tabular outline-none focus:border-slate-900"
+                    />
+                  </div>
+                </div>
+
+                {/* Handle / Slug */}
+                <div>
+                  <label className="block text-sm font-semibold text-slate-800 mb-1.5">
+                    {t.slugLabel}
+                  </label>
+                  <div
+                    className="flex items-center rounded-xl border border-slate-300 overflow-hidden bg-slate-50 focus-within:border-slate-900 focus-within:bg-white"
+                    dir="ltr"
+                  >
+                    <span className="px-3 py-2.5 text-xs font-mono-tabular text-slate-500 border-r border-slate-200 bg-slate-100">
+                      QR.Zadtoo.com/
+                    </span>
+                    <input
+                      type="text"
+                      required
+                      value={draftSlug}
+                      onChange={(e) => setDraftSlug(normalizeSlug(e.target.value))}
+                      maxLength={VALIDATION_LIMITS.SLUG_MAX}
+                      className="flex-1 px-3 py-2.5 text-sm font-mono-tabular bg-transparent outline-none"
+                    />
+                  </div>
+                </div>
+
+                {/* Names & Titles */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-semibold text-slate-800 mb-1.5">
+                      {t.fullNameAr}
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={draftFullName}
+                      onChange={(e) => setDraftFullName(e.target.value)}
+                      maxLength={VALIDATION_LIMITS.FULL_NAME_MAX}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:border-slate-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-semibold text-slate-800 mb-1.5">
+                      {t.fullNameEn}
+                    </label>
+                    <input
+                      type="text"
+                      value={draftFullNameEn}
+                      onChange={(e) => setDraftFullNameEn(e.target.value)}
+                      maxLength={VALIDATION_LIMITS.FULL_NAME_MAX}
+                      dir="ltr"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:border-slate-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-semibold text-slate-800 mb-1.5">
+                      {t.jobTitleAr}
+                    </label>
+                    <input
+                      type="text"
+                      value={draftJobTitle}
+                      onChange={(e) => setDraftJobTitle(e.target.value)}
+                      maxLength={VALIDATION_LIMITS.JOB_TITLE_MAX}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:border-slate-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-semibold text-slate-800 mb-1.5">
+                      {t.jobTitleEn}
+                    </label>
+                    <input
+                      type="text"
+                      value={draftJobTitleEn}
+                      onChange={(e) => setDraftJobTitleEn(e.target.value)}
+                      maxLength={VALIDATION_LIMITS.JOB_TITLE_MAX}
+                      dir="ltr"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:border-slate-900"
+                    />
+                  </div>
+                </div>
+
+                {/* Bios */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-semibold text-slate-800 mb-1.5">
+                      {t.bioAr}
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={draftBio}
+                      onChange={(e) => setDraftBio(e.target.value)}
+                      maxLength={VALIDATION_LIMITS.BIO_MAX}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:border-slate-900 resize-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-semibold text-slate-800 mb-1.5">
+                      {t.bioEn}
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={draftBioEn}
+                      onChange={(e) => setDraftBioEn(e.target.value)}
+                      maxLength={VALIDATION_LIMITS.BIO_MAX}
+                      dir="ltr"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:border-slate-900 resize-none"
+                    />
+                  </div>
+                </div>
+
+                {/* Default Theme, Layout, Language */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 pt-2 border-t border-slate-100">
+                  <div>
+                    <label className="block text-sm font-semibold text-slate-800 mb-2">
+                      {t.defaultThemeLabel}
+                    </label>
+                    <div className="flex items-center flex-wrap gap-2">
+                      {THEME_LIST.map((item) => (
+                        <button
+                          key={item.key}
+                          type="button"
+                          onClick={() => {
+                            setDraftTheme(item.key);
+                            setPreviewTheme(item.key);
+                          }}
+                          aria-label={lang === 'ar' ? item.labelAr : item.labelEn}
+                          className={`w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition-transform ${
+                            draftTheme === item.key
+                              ? 'ring-2 ring-offset-2 ring-slate-900 scale-110'
+                              : 'border border-black/10'
+                          }`}
+                          style={{ backgroundColor: item.swatchHex }}
+                        >
+                          {draftTheme === item.key && (
+                            <Check className="w-4 h-4 text-white" />
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-semibold text-slate-800 mb-2">
+                      {t.layoutStyleLabel}
+                    </label>
+                    <select
+                      value={draftLayout}
+                      onChange={(e) => setDraftLayout(e.target.value as LayoutStyle)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white outline-none"
+                    >
+                      <option value="classic">{t.layoutClassic}</option>
+                      <option value="modern">{t.layoutModern}</option>
+                      <option value="executive">{t.layoutExecutive}</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-semibold text-slate-800 mb-2">
+                      {t.defaultLangLabel}
+                    </label>
+                    <select
+                      value={draftDefaultLang}
+                      onChange={(e) => setDraftDefaultLang(e.target.value as LangCode)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white outline-none"
+                    >
+                      <option value="ar">العربية (RTL)</option>
+                      <option value="en">English (LTR)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <label className="flex items-center gap-2.5 text-sm text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={draftPublished}
+                    onChange={(e) => setDraftPublished(e.target.checked)}
+                    className="w-4 h-4 rounded accent-slate-900"
+                  />
+                  <span>{t.publishCardLabel}</span>
+                </label>
+              </form>
+            )}
+
+            {/* TAB 3: QR CODE STUDIO */}
+            {activeTab === 'qr' && (
+              <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6">
+                <h2 className="text-lg font-bold text-slate-900 mb-1">{t.tabQr}</h2>
+                <p className="text-sm text-slate-600 mb-6">{t.staticQrNotice}</p>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
+                  <div className="flex flex-col items-center bg-slate-50 border border-slate-200 rounded-2xl p-6">
+                    {qrPngUrl ? (
+                      <div
+                        className="p-3 bg-white rounded-2xl border-2 shadow-sm"
+                        style={{ borderColor: CARD_THEMES[card.defaultTheme].swatchHex }}
+                      >
+                        <img
+                          src={qrPngUrl}
+                          alt={`Static QR Code for ${card.fullName}`}
+                          className="w-52 h-52 object-contain"
+                        />
+                      </div>
+                    ) : (
+                      <div className="w-56 h-56 rounded-2xl bg-slate-200 animate-pulse" />
+                    )}
+
+                    <div className="grid grid-cols-2 gap-2.5 w-full mt-5">
+                      <button
+                        type="button"
+                        onClick={handleDownloadQrPng}
+                        className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Download className="w-4 h-4" />
+                        <span>{t.downloadPng}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleDownloadQrSvg}
+                        className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-900 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Download className="w-4 h-4" />
+                        <span>{t.downloadSvg}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-4">
+                    <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/70">
+                      <div className="text-xs font-semibold text-slate-500 mb-1">
+                        {t.permanentQrUrl}
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className="text-xs font-mono-tabular text-slate-900 truncate"
+                          dir="ltr"
+                        >
+                          {getPermanentCardUrl(card.id)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handleCopyText('perm', getPermanentCardUrl(card.id))
+                          }
+                          className="min-h-[36px] px-3 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100 shrink-0 flex items-center gap-1 cursor-pointer"
+                        >
+                          {copiedKey === 'perm' ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-600" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                          <span>{copiedKey === 'perm' ? t.copied : t.copyLink}</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/70">
+                      <div className="text-xs font-semibold text-slate-500 mb-1">
+                        {t.customShortUrl}
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className="text-xs font-mono-tabular text-slate-900 truncate"
+                          dir="ltr"
+                        >
+                          {getCustomSlugUrl(card.slug)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handleCopyText('slug', getCustomSlugUrl(card.slug))
+                          }
+                          className="min-h-[36px] px-3 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100 shrink-0 flex items-center gap-1 cursor-pointer"
+                        >
+                          {copiedKey === 'slug' ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-600" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                          <span>{copiedKey === 'slug' ? t.copied : t.copyLink}</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex items-start gap-2.5 text-xs text-slate-600 p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80">
+                      <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                      <span>{t.staticQrNotice}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 4: ANALYTICS OVERVIEW */}
+            {activeTab === 'overview' && (
+              <div className="space-y-6">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="bg-white border border-slate-200 rounded-2xl p-4">
+                    <div className="text-xs text-slate-500">{t.totalViews}</div>
+                    <div className="text-2xl font-bold text-slate-900 tabular-nums mt-1">
+                      {card.viewsCount.toLocaleString()}
+                    </div>
+                  </div>
+                  <div className="bg-white border border-slate-200 rounded-2xl p-4">
+                    <div className="text-xs text-slate-500">{t.totalClicks}</div>
+                    <div className="text-2xl font-bold text-slate-900 tabular-nums mt-1">
+                      {card.totalClicks.toLocaleString()}
+                    </div>
+                  </div>
+                  <div className="bg-white border border-slate-200 rounded-2xl p-4">
+                    <div className="text-xs text-slate-500">{t.activeLinks}</div>
+                    <div className="text-2xl font-bold text-slate-900 tabular-nums mt-1">
+                      {activeLinksCount} / {links.length}
+                    </div>
+                  </div>
+                  <div className="bg-white border border-slate-200 rounded-2xl p-4">
+                    <div className="text-xs text-slate-500">{t.ctrLabel}</div>
+                    <div className="text-2xl font-bold text-slate-900 tabular-nums mt-1">
+                      {ctr}%
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6">
+                  <h2 className="text-base font-bold text-slate-900 mb-4">
+                    {t.linkPerformance}
+                  </h2>
+                  {links.length === 0 ? (
+                    <p className="text-sm text-slate-500">{t.noLinksYet}</p>
+                  ) : (
+                    <div className="space-y-4">
+                      {[...links]
+                        .sort((a, b) => b.clicksCount - a.clicksCount)
+                        .map((item) => {
+                          const pct = Math.round((item.clicksCount / maxLinkClicks) * 100);
+                          return (
+                            <div key={item.id} className="space-y-1.5">
+                              <div className="flex items-center justify-between text-sm">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <ChannelIcon
+                                    icon={item.icon}
+                                    className="w-4 h-4 text-slate-600 shrink-0"
+                                  />
+                                  <span className="font-semibold text-slate-900 truncate">
+                                    {item.label}
+                                  </span>
+                                  {!item.isActive && (
+                                    <span className="text-xs text-slate-400">
+                                      ({t.hiddenOnCard})
+                                    </span>
+                                  )}
+                                </div>
+                                <span className="text-xs font-mono-tabular font-semibold text-slate-700 shrink-0">
+                                  {item.clicksCount.toLocaleString()} {t.clicks}
+                                </span>
+                              </div>
+                              <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
+                                <div
+                                  className="h-full rounded-full transition-all"
+                                  style={{
+                                    width: `${Math.max(item.clicksCount > 0 ? 4 : 0, pct)}%`,
+                                    backgroundColor:
+                                      CARD_THEMES[card.defaultTheme].swatchHex,
+                                  }}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* TAB 5: SUPER ADMIN CONSOLE */}
+            {activeTab === 'admin' && isAdmin && (
+              <div className="space-y-6">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="bg-white border border-slate-200 rounded-2xl p-4">
+                    <div className="text-xs text-slate-500">{t.adminTotalCards}</div>
+                    <div className="text-2xl font-bold text-slate-900 tabular-nums mt-1">
+                      {adminCards.length.toLocaleString()}
+                    </div>
+                  </div>
+                  <div className="bg-white border border-slate-200 rounded-2xl p-4">
+                    <div className="text-xs text-slate-500">{t.adminPublishedCards}</div>
+                    <div className="text-2xl font-bold text-slate-900 tabular-nums mt-1">
+                      {adminCards.filter((c) => c.isPublished).length.toLocaleString()}
+                    </div>
+                  </div>
+                  <div className="bg-white border border-slate-200 rounded-2xl p-4">
+                    <div className="text-xs text-slate-500">{t.totalViews}</div>
+                    <div className="text-2xl font-bold text-slate-900 tabular-nums mt-1">
+                      {adminCards
+                        .reduce((acc, c) => acc + c.viewsCount, 0)
+                        .toLocaleString()}
+                    </div>
+                  </div>
+                  <div className="bg-white border border-slate-200 rounded-2xl p-4">
+                    <div className="text-xs text-slate-500">{t.totalClicks}</div>
+                    <div className="text-2xl font-bold text-slate-900 tabular-nums mt-1">
+                      {adminCards
+                        .reduce((acc, c) => acc + c.totalClicks, 0)
+                        .toLocaleString()}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+                    <div>
+                      <h2 className="text-lg font-bold text-slate-900">{t.adminTitle}</h2>
+                      <p className="text-xs text-slate-500 mt-0.5">{t.adminSubtitle}</p>
+                    </div>
+                    <div className="relative w-full sm:w-64">
+                      <Search className="w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 start-3" />
+                      <input
+                        type="text"
+                        value={adminSearch}
+                        onChange={(e) => setAdminSearch(e.target.value)}
+                        placeholder={t.adminSearchPlaceholder}
+                        className="w-full ps-9 pe-3 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:border-slate-900"
+                      />
+                    </div>
+                  </div>
+
+                  {adminLoading ? (
+                    <div className="space-y-3">
+                      <div className="h-14 rounded-xl bg-slate-100 animate-pulse" />
+                      <div className="h-14 rounded-xl bg-slate-100 animate-pulse" />
+                    </div>
+                  ) : filteredAdminCards.length === 0 ? (
+                    <p className="text-sm text-slate-500 py-6 text-center">{t.adminNoCards}</p>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {filteredAdminCards.map((item) => (
+                        <div
+                          key={item.id}
+                          className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 bg-white"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <img
+                              src={item.avatarUrl || DEFAULT_AVATAR_PATH}
+                              alt={item.fullName}
+                              referrerPolicy="no-referrer"
+                              className="w-10 h-10 rounded-full object-cover border border-slate-200 shrink-0"
+                            />
+                            <div className="min-w-0">
+                              <div className="text-sm font-bold text-slate-900 truncate">
+                                {item.fullName}
+                              </div>
+                              <div className="flex items-center gap-2 text-xs text-slate-500 tabular-nums">
+                                <span className="font-mono-tabular" dir="ltr">
+                                  /{item.slug}
+                                </span>
+                                <span aria-hidden="true">·</span>
+                                <span>
+                                  {item.viewsCount.toLocaleString()} {t.views}
+                                </span>
+                                <span aria-hidden="true">·</span>
+                                <span>
+                                  {item.totalClicks.toLocaleString()} {t.clicks}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => onExitDashboard(item.slug)}
+                              aria-label={t.viewCard}
+                              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-100 cursor-pointer"
+                            >
+                              <ExternalLink className="w-4 h-4" />
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => void handleAdminTogglePublish(item)}
+                              title={item.isPublished ? t.statusPublished : t.statusHidden}
+                              aria-label={item.isPublished ? t.statusPublished : t.statusHidden}
+                              className={`min-h-[40px] px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 cursor-pointer ${
+                                item.isPublished
+                                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                                  : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                              }`}
+                            >
+                              {item.isPublished ? (
+                                <Eye className="w-3.5 h-3.5" />
+                              ) : (
+                                <EyeOff className="w-3.5 h-3.5" />
+                              )}
+                              <span className="hidden sm:inline">
+                                {item.isPublished ? t.statusPublished : t.statusHidden}
+                              </span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => void handleAdminDelete(item)}
+                              aria-label={t.deleteCard}
+                              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-slate-200 text-red-600 hover:bg-red-50 cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* Right Live Preview Column (XL Desktop) */}
+          <aside className="hidden xl:block w-[360px] shrink-0 sticky top-20">
+            <div className="text-xs font-semibold text-slate-500 mb-2.5 px-1">
+              {t.livePreview}
+            </div>
+            <CardCanvas
+              card={previewCard}
+              links={links}
+              activeTheme={previewTheme}
+              onSelectTheme={setPreviewTheme}
+              nightMode={previewNightMode}
+              onToggleNightMode={() => {
+                setPreviewNightMode((prev) => {
+                  const next = !prev;
+                  saveNightMode(next);
+                  return next;
+                });
+              }}
+              lang={lang}
+              isPreview
+            />
+          </aside>
+        </div>
+      </div>
+
+      {/* Add / Edit Link Modal */}
+      {linkModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4"
+          onClick={() => setLinkModalOpen(false)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <form
+            onSubmit={handleSaveLink}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg bg-white rounded-3xl border border-slate-200 p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-slate-900">
+                {editingLink ? t.editLink : t.addLink}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setLinkModalOpen(false)}
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-sm font-semibold text-slate-800 mb-1.5">
+                {t.channelType}
+              </label>
+              <select
+                value={linkType}
+                onChange={(e) => handleChannelTypeChange(e.target.value as LinkType)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white outline-none focus:border-slate-900"
+              >
+                {(Object.keys(CHANNEL_META) as LinkType[]).map((key) => (
+                  <option key={key} value={key}>
+                    {lang === 'ar' ? CHANNEL_META[key].labelAr : CHANNEL_META[key].labelEn}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-sm font-semibold text-slate-800 mb-1.5">
+                  {t.linkLabelAr}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={linkLabel}
+                  onChange={(e) => setLinkLabel(e.target.value)}
+                  maxLength={VALIDATION_LIMITS.LINK_LABEL_MAX}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:border-slate-900"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-semibold text-slate-800 mb-1.5">
+                  {t.linkLabelEn}
+                </label>
+                <input
+                  type="text"
+                  value={linkLabelEn}
+                  onChange={(e) => setLinkLabelEn(e.target.value)}
+                  maxLength={VALIDATION_LIMITS.LINK_LABEL_MAX}
+                  dir="ltr"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:border-slate-900"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-semibold text-slate-800 mb-1.5">
+                {t.linkValue}
+              </label>
+              <input
+                type="text"
+                required
+                value={linkValue}
+                onChange={(e) => setLinkValue(e.target.value)}
+                maxLength={VALIDATION_LIMITS.LINK_VALUE_MAX}
+                placeholder={CHANNEL_META[linkType].placeholder}
+                dir="ltr"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono-tabular outline-none focus:border-slate-900"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-sm font-semibold text-slate-800 mb-1.5">
+                  {t.linkDescAr}
+                </label>
+                <input
+                  type="text"
+                  value={linkDesc}
+                  onChange={(e) => setLinkDesc(e.target.value)}
+                  maxLength={VALIDATION_LIMITS.LINK_DESC_MAX}
+                  placeholder={t.linkDescPlaceholder}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:border-slate-900"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-semibold text-slate-800 mb-1.5">
+                  {t.linkDescEn}
+                </label>
+                <input
+                  type="text"
+                  value={linkDescEn}
+                  onChange={(e) => setLinkDescEn(e.target.value)}
+                  maxLength={VALIDATION_LIMITS.LINK_DESC_MAX}
+                  dir="ltr"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:border-slate-900"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-semibold text-slate-800 mb-2">
+                {t.pinLabel}
+              </label>
+              <div className="grid grid-cols-3 gap-2 p-1 bg-slate-100 rounded-xl">
+                {(
+                  [
+                    { key: 'none', label: t.pinNone },
+                    { key: 'top', label: t.pinTop },
+                    { key: 'bottom', label: t.pinBottom },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => setLinkPin(opt.key)}
+                    className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                      linkPin === opt.key
+                        ? 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-semibold text-slate-800 mb-2">
+                {t.linkIcon}
+              </label>
+              <div className="grid grid-cols-7 gap-2">
+                {ICON_OPTIONS.map((iconName) => (
+                  <button
+                    key={iconName}
+                    type="button"
+                    onClick={() => setLinkIcon(iconName)}
+                    className={`min-h-[42px] flex items-center justify-center rounded-xl border transition-colors cursor-pointer ${
+                      linkIcon === iconName
+                        ? 'border-slate-900 bg-slate-900 text-white'
+                        : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    <ChannelIcon icon={iconName} className="w-4 h-4" />
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setLinkModalOpen(false)}
+                className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                {t.cancel}
+              </button>
+              <button
+                type="submit"
+                disabled={savingLink}
+                className="min-h-[44px] px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white text-sm font-semibold cursor-pointer"
+              >
+                {savingLink ? t.saving : t.saveChanges}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+};

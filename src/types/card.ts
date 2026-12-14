@@ -1,0 +1,103 @@
+export type ThemeKey = 'blue' | 'gold' | 'green' | 'purple' | 'black' | 'red' | 'pink';
+
+export type LayoutStyle = 'classic' | 'modern' | 'executive';
+
+export type LangCode = 'ar' | 'en';
+
+export type PinPosition = 'none' | 'top' | 'bottom';
+
+export type LinkType =
+  | 'phone'
+  | 'whatsapp'
+  | 'telegram'
+  | 'facebook'
+  | 'instagram'
+  | 'youtube'
+  | 'tiktok'
+  | 'linkedin'
+  | 'website'
+  | 'email'
+  | 'x'
+  | 'snapchat'
+  | 'location'
+  | 'instapay'
+  | 'wallet'
+  | 'usdt'
+  | 'payment'
+  | 'custom';
+
+export interface UserProfile {
+  uid: string;
+  email: string;
+  displayName: string;
+  photoUrl?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface BusinessCard {
+  id: string;
+  ownerId: string;
+  slug: string;
+  fullName: string;
+  fullNameEn?: string;
+  jobTitle: string;
+  jobTitleEn?: string;
+  bio: string;
+  bioEn?: string;
+  avatarUrl: string;
+  businessCardImageUrl?: string;
+  defaultTheme: ThemeKey;
+  layoutStyle: LayoutStyle;
+  defaultLang: LangCode;
+  isPublished: boolean;
+  viewsCount: number;
+  totalClicks: number;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface CardLink {
+  id: string;
+  ownerId: string;
+  type: LinkType;
+  label: string;
+  labelEn?: string;
+  description?: string;
+  descriptionEn?: string;
+  value: string;
+  icon: string;
+  isActive: boolean;
+  sortOrder: number;
+  pinPosition?: PinPosition;
+  clicksCount: number;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface SlugMapping {
+  cardId: string;
+  ownerId: string;
+  createdAt?: unknown;
+}
+
+// Synchronized verbatim with firebase-blueprint.json & firestore.rules
+export const VALIDATION_LIMITS = {
+  ID_REGEX: /^[a-zA-Z0-9_-]+$/,
+  SLUG_REGEX: /^[a-z0-9_-]+$/,
+  SLUG_MIN: 2,
+  SLUG_MAX: 40,
+  FULL_NAME_MIN: 1,
+  FULL_NAME_MAX: 100,
+  JOB_TITLE_MAX: 120,
+  BIO_MAX: 400,
+  AVATAR_MAX: 120000,
+  CARD_IMAGE_MAX: 140000,
+  LINK_LABEL_MIN: 1,
+  LINK_LABEL_MAX: 80,
+  LINK_DESC_MAX: 160,
+  LINK_VALUE_MIN: 1,
+  LINK_VALUE_MAX: 500,
+  LINK_ICON_MAX: 40,
+  SORT_ORDER_MAX: 1000,
+} as const;

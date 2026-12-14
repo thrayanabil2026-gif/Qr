@@ -1,0 +1,6 @@
+{
+  "name": "QR.Zadtoo.com",
+  "description": "منصة بطاقة التواصل الإلكترونية الذكية — Smart Digital Business Card & Static QR Platform",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
