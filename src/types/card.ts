@@ -9,7 +9,10 @@ export type PinPosition = 'none' | 'top' | 'bottom';
 export type LinkType =
   | 'phone'
   | 'whatsapp'
+  | 'whatsapp_page'
+  | 'whatsapp_channel'
   | 'telegram'
+  | 'telegram_channel'
   | 'facebook'
   | 'instagram'
   | 'youtube'

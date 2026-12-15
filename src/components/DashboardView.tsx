@@ -2122,17 +2122,26 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 <optgroup
                   label={
                     lang === 'ar'
-                      ? 'التواصل والاتصال المباشر'
-                      : 'Direct Contact & Location'
+                      ? 'التواصل والقنوات والصفحات'
+                      : 'Direct Contact & Channels'
                   }
                 >
-                  {(['phone', 'whatsapp', 'telegram', 'email', 'location'] as LinkType[]).map(
-                    (key) => (
-                      <option key={key} value={key}>
-                        {lang === 'ar' ? CHANNEL_META[key].labelAr : CHANNEL_META[key].labelEn}
-                      </option>
-                    )
-                  )}
+                  {(
+                    [
+                      'phone',
+                      'whatsapp',
+                      'whatsapp_page',
+                      'whatsapp_channel',
+                      'telegram',
+                      'telegram_channel',
+                      'email',
+                      'location',
+                    ] as LinkType[]
+                  ).map((key) => (
+                    <option key={key} value={key}>
+                      {lang === 'ar' ? CHANNEL_META[key].labelAr : CHANNEL_META[key].labelEn}
+                    </option>
+                  ))}
                 </optgroup>
 
                 <optgroup

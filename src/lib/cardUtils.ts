@@ -40,8 +40,26 @@ export function buildActionHref(type: LinkType, rawValue: string): string {
       const digits = value.replace(/[^\d]/g, '');
       return `https://wa.me/${digits}`;
     }
+    case 'whatsapp_page': {
+      if (/^https?:\/\//i.test(value)) return value;
+      if (/^(wa\.me|api\.whatsapp\.com|whatsapp\.com)/i.test(value)) {
+        return `https://${value}`;
+      }
+      const digits = value.replace(/[^\d]/g, '');
+      return digits ? `https://wa.me/${digits}` : `https://${value}`;
+    }
+    case 'whatsapp_channel': {
+      if (/^https?:\/\//i.test(value)) return value;
+      if (/^whatsapp\.com/i.test(value)) return `https://${value}`;
+      return `https://whatsapp.com/channel/${value.replace(/^@/, '')}`;
+    }
     case 'telegram': {
       if (/^https?:\/\//i.test(value)) return value;
+      return `https://t.me/${value.replace(/^@/, '')}`;
+    }
+    case 'telegram_channel': {
+      if (/^https?:\/\//i.test(value)) return value;
+      if (/^t\.me/i.test(value)) return `https://${value}`;
       return `https://t.me/${value.replace(/^@/, '')}`;
     }
     case 'instagram': {

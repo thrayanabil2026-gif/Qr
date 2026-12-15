@@ -55,7 +55,8 @@ service cloud.firestore {
 
     function isValidLinkType(t) {
       return t in [
-        'phone', 'whatsapp', 'telegram', 'facebook', 'instagram',
+        'phone', 'whatsapp', 'whatsapp_page', 'whatsapp_channel',
+        'telegram', 'telegram_channel', 'facebook', 'instagram',
         'youtube', 'tiktok', 'linkedin', 'website', 'email',
         'x', 'snapchat', 'location', 'instapay', 'wallet', 'usdt', 'payment', 'custom'
       ];

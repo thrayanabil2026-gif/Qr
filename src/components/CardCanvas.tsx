@@ -126,6 +126,49 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
     return result;
   }, [sortedActiveLinks]);
 
+  const quickActions = useMemo(() => {
+    const phoneItems = sortedActiveLinks.filter((l) => l.type === 'phone');
+    const directWhatsapp = sortedActiveLinks.filter((l) => l.type === 'whatsapp');
+    const whatsappItems =
+      directWhatsapp.length > 0
+        ? directWhatsapp
+        : sortedActiveLinks.filter(
+            (l) => l.type === 'whatsapp_page' || l.type === 'whatsapp_channel'
+          );
+    const directTelegram = sortedActiveLinks.filter((l) => l.type === 'telegram');
+    const telegramItems =
+      directTelegram.length > 0
+        ? directTelegram
+        : sortedActiveLinks.filter((l) => l.type === 'telegram_channel');
+
+    return [
+      {
+        key: 'quick-phone',
+        icon: 'phone',
+        type: (phoneItems[0]?.type || 'phone') as LinkType,
+        items: phoneItems,
+        label: lang === 'ar' ? CHANNEL_META.phone.labelAr : CHANNEL_META.phone.labelEn,
+        colorClass: 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white shadow-sm shadow-blue-600/25',
+      },
+      {
+        key: 'quick-whatsapp',
+        icon: 'whatsapp',
+        type: (whatsappItems[0]?.type || 'whatsapp') as LinkType,
+        items: whatsappItems,
+        label: lang === 'ar' ? CHANNEL_META.whatsapp.labelAr : CHANNEL_META.whatsapp.labelEn,
+        colorClass: 'bg-[#25D366] hover:bg-[#1EBE5D] text-white shadow-sm shadow-emerald-600/25',
+      },
+      {
+        key: 'quick-telegram',
+        icon: 'telegram',
+        type: (telegramItems[0]?.type || 'telegram') as LinkType,
+        items: telegramItems,
+        label: lang === 'ar' ? CHANNEL_META.telegram.labelAr : CHANNEL_META.telegram.labelEn,
+        colorClass: 'bg-[#229ED9] hover:bg-[#1C8BC0] text-white shadow-sm shadow-sky-600/25',
+      },
+    ].filter((action) => action.items.length > 0);
+  }, [sortedActiveLinks, lang]);
+
   const initials = displayName
     .split(/\s+/)
     .slice(0, 2)
@@ -277,8 +320,61 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
             )}
           </div>
 
+          {/* Colored Quick-Action Icons (Phone, WhatsApp, Telegram) */}
+          {quickActions.length > 0 && (
+            <div className="mt-5 flex items-center justify-center gap-3.5">
+              {quickActions.map((action) => {
+                if (action.items.length > 1) {
+                  return (
+                    <button
+                      key={action.key}
+                      type="button"
+                      onClick={() =>
+                        setOpenGroup({
+                          key: action.key,
+                          type: action.type,
+                          items: action.items,
+                        })
+                      }
+                      aria-label={action.label}
+                      title={action.label}
+                      className={`w-12 h-12 rounded-full flex items-center justify-center transition-transform hover:scale-105 active:scale-95 cursor-pointer ${action.colorClass}`}
+                    >
+                      <ChannelIcon icon={action.icon} className="w-5 h-5" />
+                    </button>
+                  );
+                }
+
+                const target = action.items[0];
+                const href = buildActionHref(target.type, target.value);
+                const isExternal = href.startsWith('http');
+
+                return (
+                  <a
+                    key={action.key}
+                    href={isPreview ? undefined : href}
+                    target={isExternal && !isPreview ? '_blank' : undefined}
+                    rel={isExternal && !isPreview ? 'noopener noreferrer' : undefined}
+                    onClick={(e) => {
+                      if (isPreview) {
+                        e.preventDefault();
+                        return;
+                      }
+                      onLinkClick?.(target);
+                    }}
+                    aria-label={action.label}
+                    title={action.label}
+                    className={`w-12 h-12 rounded-full flex items-center justify-center transition-transform hover:scale-105 active:scale-95 cursor-pointer ${action.colorClass}`}
+                  >
+                    <ChannelIcon icon={action.icon} className="w-5 h-5" />
+                  </a>
+                );
+              })}
+            </div>
+          )}
+
           {/* Primary VCF Save Contact Button */}
-          <div className="mt-6">
+          <div className={quickActions.length > 0 ? 'mt-4' : 'mt-6'}>
             <button
               type="button"
               onClick={() => generateVCardAndDownload(card, links, lang)}
