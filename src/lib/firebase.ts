@@ -15,7 +15,7 @@ function createFirestoreInstance(): Firestore {
   try {
     return initializeFirestore(
       app,
-      { experimentalForceLongPolling: true },
+      { experimentalAutoDetectLongPolling: true },
       firebaseConfig.firestoreDatabaseId
     );
   } catch {
@@ -90,4 +90,8 @@ async function testConnection() {
   }
 }
 
-void testConnection();
+if (typeof window !== 'undefined') {
+  window.setTimeout(() => {
+    void testConnection();
+  }, 2500);
+}

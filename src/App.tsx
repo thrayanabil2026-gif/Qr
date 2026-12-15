@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { auth } from './lib/firebase';
 import {
@@ -11,9 +11,60 @@ import { getDefaultShowcaseData, normalizeSlug } from './lib/cardUtils';
 import { UI_TEXT } from './lib/i18n';
 import { BusinessCard, CardLink, LangCode } from './types/card';
 import { PublicCardView } from './components/PublicCardView';
-import { DashboardView } from './components/DashboardView';
+
+const DashboardView = React.lazy(() =>
+  import('./components/DashboardView').then((m) => ({ default: m.DashboardView }))
+);
 
 const INVITE_REF_STORAGE_KEY = 'zadtoo_invite_ref';
+const CARD_CACHE_PREFIX = 'zadtoo_card_cache_v1_';
+
+interface CachedCardPayload {
+  card: BusinessCard;
+  links: CardLink[];
+  cachedAt: number;
+}
+
+function getCacheKey(route: RouteState): string | null {
+  if (route.kind === 'home') return `${CARD_CACHE_PREFIX}home`;
+  if (route.kind === 'slug') return `${CARD_CACHE_PREFIX}slug_${route.slug}`;
+  if (route.kind === 'cardId') return `${CARD_CACHE_PREFIX}id_${route.cardId}`;
+  return null;
+}
+
+function readCardCache(route: RouteState): CachedCardPayload | null {
+  const key = getCacheKey(route);
+  if (!key) return null;
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CachedCardPayload;
+    if (parsed && parsed.card && Array.isArray(parsed.links)) {
+      return parsed;
+    }
+  } catch {
+    // ignore corrupted cache
+  }
+  return null;
+}
+
+function writeCardCache(route: RouteState, card: BusinessCard, links: CardLink[]): void {
+  const key = getCacheKey(route);
+  if (!key) return;
+  try {
+    const payload: CachedCardPayload = {
+      card,
+      links,
+      cachedAt: Date.now(),
+    };
+    const serialized = JSON.stringify(payload);
+    if (serialized.length < 400000) {
+      localStorage.setItem(key, serialized);
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 function extractInviteRef(search: string): string | null {
   try {
@@ -152,16 +203,40 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // Load Public Card for Home / Slug / Permanent CardId
+  // Load Public Card for Home / Slug / Permanent CardId with instant cache + fast home fallback
   useEffect(() => {
     if (route.kind === 'dashboard') return;
 
     let cancelled = false;
-    const loadCard = async () => {
+    const cached = readCardCache(route);
+
+    if (cached) {
+      setPublicCard(cached.card);
+      setPublicLinks(cached.links);
+      setIsDemo(false);
+      setNotFound(false);
+      setLoadingCard(false);
+    } else {
       setLoadingCard(true);
       setNotFound(false);
       setIsDemo(false);
+    }
 
+    // Ensure the homepage never stalls on slow mobile networks if cache is empty
+    const homeFallbackTimer =
+      !cached && route.kind === 'home'
+        ? window.setTimeout(() => {
+            if (!cancelled) {
+              const showcase = getDefaultShowcaseData();
+              setPublicCard((prev) => prev || showcase.card);
+              setPublicLinks((prev) => (prev.length > 0 ? prev : showcase.links));
+              setIsDemo(true);
+              setLoadingCard(false);
+            }
+          }, 2500)
+        : null;
+
+    const loadCard = async () => {
       try {
         if (route.kind === 'cardId') {
           const res = await fetchPublicCardById(route.cardId);
@@ -169,8 +244,10 @@ export default function App() {
           if (res) {
             setPublicCard(res.card);
             setPublicLinks(res.links);
+            setIsDemo(false);
+            writeCardCache(route, res.card, res.links);
             void recordCardView(res.card.id);
-          } else {
+          } else if (!cached) {
             setPublicCard(null);
             setNotFound(true);
           }
@@ -183,13 +260,15 @@ export default function App() {
           if (res) {
             setPublicCard(res.card);
             setPublicLinks(res.links);
+            setIsDemo(false);
+            writeCardCache(route, res.card, res.links);
             void recordCardView(res.card.id);
           } else if (route.slug === 'nabil') {
             const showcase = getDefaultShowcaseData();
             setPublicCard(showcase.card);
             setPublicLinks(showcase.links);
             setIsDemo(true);
-          } else {
+          } else if (!cached) {
             setPublicCard(null);
             setNotFound(true);
           }
@@ -202,21 +281,26 @@ export default function App() {
         if (res) {
           setPublicCard(res.card);
           setPublicLinks(res.links);
+          setIsDemo(false);
+          writeCardCache(route, res.card, res.links);
           void recordCardView(res.card.id);
-        } else {
+        } else if (!cached) {
           const showcase = getDefaultShowcaseData();
           setPublicCard(showcase.card);
           setPublicLinks(showcase.links);
           setIsDemo(true);
         }
       } catch {
-        if (!cancelled) {
+        if (!cancelled && !cached) {
           const showcase = getDefaultShowcaseData();
           setPublicCard(showcase.card);
           setPublicLinks(showcase.links);
           setIsDemo(true);
         }
       } finally {
+        if (homeFallbackTimer !== null) {
+          window.clearTimeout(homeFallbackTimer);
+        }
         if (!cancelled) setLoadingCard(false);
       }
     };
@@ -224,6 +308,9 @@ export default function App() {
     void loadCard();
     return () => {
       cancelled = true;
+      if (homeFallbackTimer !== null) {
+        window.clearTimeout(homeFallbackTimer);
+      }
     };
   }, [route]);
 
@@ -232,17 +319,29 @@ export default function App() {
 
   if (route.kind === 'dashboard') {
     return (
-      <DashboardView
-        user={user}
-        authReady={authReady}
-        lang={lang}
-        onToggleLang={toggleLang}
-        inviteRef={inviteRef}
-        onNavigateCard={(slug) => navigate(`/${slug}`)}
-        onExitDashboard={(targetSlug) => {
-          navigate(targetSlug ? `/${targetSlug}` : '/');
-        }}
-      />
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-slate-50 flex items-center justify-center px-4">
+            <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
+              <div className="h-6 w-40 bg-slate-200 rounded animate-pulse mx-auto" />
+              <div className="h-4 w-64 bg-slate-100 rounded animate-pulse mx-auto" />
+              <div className="h-11 w-full bg-slate-200 rounded-xl animate-pulse" />
+            </div>
+          </div>
+        }
+      >
+        <DashboardView
+          user={user}
+          authReady={authReady}
+          lang={lang}
+          onToggleLang={toggleLang}
+          inviteRef={inviteRef}
+          onNavigateCard={(slug) => navigate(`/${slug}`)}
+          onExitDashboard={(targetSlug) => {
+            navigate(targetSlug ? `/${targetSlug}` : '/');
+          }}
+        />
+      </Suspense>
     );
   }
 

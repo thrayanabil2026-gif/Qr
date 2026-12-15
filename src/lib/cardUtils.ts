@@ -7,7 +7,7 @@ import {
 } from '../types/card';
 
 export const DEFAULT_AVATAR_PATH = '/src/assets/images/avatar_nabil_profile_1797237729596.jpg';
-export const BRANDED_SITE_ORIGIN = 'https://QR.Zadtoo.com';
+export const BRANDED_SITE_ORIGIN = 'https://qr.zadtoo.com';
 
 export function isPaymentOrWalletType(type: LinkType): boolean {
   return type === 'instapay' || type === 'wallet' || type === 'usdt' || type === 'payment';
@@ -103,15 +103,13 @@ export function getBrandedSlugUrl(slug: string): string {
 }
 
 export function getPermanentCardUrl(cardId: string, origin?: string): string {
-  const base =
-    origin || (typeof window !== 'undefined' ? window.location.origin : BRANDED_SITE_ORIGIN);
+  const base = (origin || BRANDED_SITE_ORIGIN).replace(/\/+$/, '');
   return `${base}/c/${cardId}`;
 }
 
 export function getCustomSlugUrl(slug: string, origin?: string): string {
-  const base =
-    origin || (typeof window !== 'undefined' ? window.location.origin : BRANDED_SITE_ORIGIN);
-  return `${base}/${slug}`;
+  const base = (origin || BRANDED_SITE_ORIGIN).replace(/\/+$/, '');
+  return `${base}/${slug.replace(/^\/+/, '')}`;
 }
 
 export function getInviteShareUrl(slug: string, origin?: string): string {

@@ -1,5 +1,4 @@
-import React, { useEffect, useState } from 'react';
-import QRCode from 'qrcode';
+import React, { Suspense, useEffect, useState } from 'react';
 import {
   Check,
   Copy,
@@ -28,7 +27,10 @@ import {
 } from '../lib/cardUtils';
 import { fetchPublicCardSummaryBySlug } from '../lib/cardService';
 import { CardCanvas } from './CardCanvas';
-import { QrCodeModal } from './QrCodeModal';
+
+const QrCodeModal = React.lazy(() =>
+  import('./QrCodeModal').then((m) => ({ default: m.QrCodeModal }))
+);
 
 interface PublicCardViewProps {
   card: BusinessCard;
@@ -98,16 +100,21 @@ export const PublicCardView: React.FC<PublicCardViewProps> = ({
   const inviteShareUrl = getInviteShareUrl(card.slug);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (!window.matchMedia('(min-width: 1024px)').matches) return;
     let active = true;
-    QRCode.toDataURL(permanentUrl, {
-      width: 360,
-      margin: 2,
-      color: { dark: '#0f172a', light: '#ffffff' },
-    })
-      .then((url) => {
-        if (active) setDesktopQrDataUrl(url);
+    void import('qrcode').then(({ default: QRCode }) => {
+      if (!active) return;
+      QRCode.toDataURL(permanentUrl, {
+        width: 360,
+        margin: 2,
+        color: { dark: '#0f172a', light: '#ffffff' },
       })
-      .catch(() => {});
+        .then((url) => {
+          if (active) setDesktopQrDataUrl(url);
+        })
+        .catch(() => {});
+    });
     return () => {
       active = false;
     };
@@ -652,15 +659,19 @@ export const PublicCardView: React.FC<PublicCardViewProps> = ({
         </div>
       )}
 
-      <QrCodeModal
-        isOpen={qrOpen}
-        onClose={() => setQrOpen(false)}
-        cardId={card.id}
-        slug={card.slug}
-        fullName={cardDisplayName}
-        lang={lang}
-        accentHex={theme.swatchHex}
-      />
+      {qrOpen && (
+        <Suspense fallback={null}>
+          <QrCodeModal
+            isOpen={qrOpen}
+            onClose={() => setQrOpen(false)}
+            cardId={card.id}
+            slug={card.slug}
+            fullName={cardDisplayName}
+            lang={lang}
+            accentHex={theme.swatchHex}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };
