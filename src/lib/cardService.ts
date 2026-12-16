@@ -215,7 +215,8 @@ export interface StarterLinkInput {
 export async function createCardWithStarterLinks(
   uid: string,
   input: CreateCardInput,
-  starterLinks: StarterLinkInput[]
+  starterLinks: StarterLinkInput[],
+  isAdminUser = false
 ): Promise<BusinessCard> {
   const cardRef = doc(collection(db, 'cards'));
   const cardId = cardRef.id;
@@ -246,6 +247,10 @@ export async function createCardWithStarterLinks(
     isPublished: true,
     viewsCount: 0,
     totalClicks: 0,
+    likesCount: 0,
+    isVerified: isAdminUser,
+    verificationStatus: (isAdminUser ? 'approved' : 'none') as 'approved' | 'none',
+    isAdminCard: isAdminUser,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
@@ -531,6 +536,47 @@ export async function adminToggleCardPublished(
   try {
     await updateDoc(doc(db, 'cards', cardId), {
       isPublished,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function recordCardLike(cardId: string): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'cards', cardId), {
+      likesCount: increment(1),
+    });
+  } catch {
+    // Non-fatal analytics increment
+  }
+}
+
+export async function requestCardVerification(cardId: string): Promise<void> {
+  const path = `cards/${cardId}`;
+  try {
+    await updateDoc(doc(db, 'cards', cardId), {
+      verificationStatus: 'pending',
+      verificationRequestedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function adminSetCardVerification(
+  cardId: string,
+  status: 'approved' | 'suspended' | 'none',
+  isAdminCard?: boolean
+): Promise<void> {
+  const path = `cards/${cardId}`;
+  try {
+    await updateDoc(doc(db, 'cards', cardId), {
+      isVerified: status === 'approved',
+      verificationStatus: status,
+      ...(isAdminCard !== undefined ? { isAdminCard } : {}),
       updatedAt: serverTimestamp(),
     });
   } catch (error) {

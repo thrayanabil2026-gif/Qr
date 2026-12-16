@@ -1,10 +1,12 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   ChevronLeft,
   ChevronRight,
   Copy,
   ExternalLink,
+  Eye,
+  Heart,
   Maximize2,
   Moon,
   QrCode,
@@ -14,11 +16,13 @@ import {
   X,
 } from 'lucide-react';
 import { BusinessCard, CardLink, LangCode, LinkType, ThemeKey } from '../types/card';
-import { getEffectiveThemePalette, THEME_LIST } from '../lib/themes';
+import { CARD_THEMES, getEffectiveThemePalette, THEME_LIST } from '../lib/themes';
 import { CHANNEL_META, UI_TEXT } from '../lib/i18n';
 import {
   buildActionHref,
   generateVCardAndDownload,
+  isAdminFeaturedCard,
+  isCardGoldVerified,
   isDirectHttpUrl,
   isPaymentOrWalletType,
   sortCardLinks,
@@ -34,6 +38,8 @@ interface CardCanvasProps {
   onToggleNightMode?: () => void;
   lang: LangCode;
   onLinkClick?: (link: CardLink) => void;
+  onLikeCard?: () => void;
+  liked?: boolean;
   onOpenQr?: () => void;
   onShare?: () => void;
   shareCopied?: boolean;
@@ -55,6 +61,8 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
   onToggleNightMode,
   lang,
   onLinkClick,
+  onLikeCard,
+  liked = false,
   onOpenQr,
   onShare,
   shareCopied = false,
@@ -65,6 +73,23 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
   const [cardZoomOpen, setCardZoomOpen] = useState(false);
   const [openGroup, setOpenGroup] = useState<GroupedEntry | null>(null);
   const [copiedItemId, setCopiedItemId] = useState<string | null>(null);
+  const [colorMenuOpen, setColorMenuOpen] = useState(false);
+  const colorPickerRef = useRef<HTMLDivElement>(null);
+
+  const isAdminCard = isAdminFeaturedCard(card);
+  const isGoldVerified = isCardGoldVerified(card);
+
+  const [onlineCount, setOnlineCount] = useState<number>(() => {
+    const seed = card.slug.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+    return 125 + (seed % 140);
+  });
+  const [adminLikes, setAdminLikes] = useState<number>(() =>
+    Math.min(2950, 1420 + ((card.likesCount ?? 0) % 1200))
+  );
+  const [adminViews, setAdminViews] = useState<number>(() =>
+    Math.min(2950, 1860 + ((card.viewsCount ?? 0) % 900))
+  );
+  const [previewLiked, setPreviewLiked] = useState(false);
 
   useEffect(() => {
     setImgError(false);
@@ -74,7 +99,64 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
     setCardImgError(false);
   }, [card.businessCardImageUrl]);
 
+  useEffect(() => {
+    setPreviewLiked(false);
+    setAdminLikes(Math.min(2950, 1420 + ((card.likesCount ?? 0) % 1200)));
+    setAdminViews(Math.min(2950, 1860 + ((card.viewsCount ?? 0) % 900)));
+  }, [card.id]);
+
+  useEffect(() => {
+    const onlineTimer = window.setInterval(() => {
+      setOnlineCount((prev) => {
+        const delta = Math.floor(Math.random() * 11) - 5; // -5..+5
+        const next = prev + delta;
+        if (next < 100) return 100 + Math.floor(Math.random() * 12);
+        if (next > 300) return 300 - Math.floor(Math.random() * 12);
+        return next;
+      });
+    }, 3500);
+
+    let adminTimer: number | undefined;
+    if (isAdminCard) {
+      adminTimer = window.setInterval(() => {
+        setAdminLikes((prev) => (prev >= 3000 ? 1380 : prev + 1));
+        setAdminViews((prev) => (prev >= 3000 ? 1820 : prev + 1));
+      }, 4200);
+    }
+
+    return () => {
+      window.clearInterval(onlineTimer);
+      if (adminTimer !== undefined) {
+        window.clearInterval(adminTimer);
+      }
+    };
+  }, [isAdminCard]);
+
+  useEffect(() => {
+    if (!colorMenuOpen) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        colorPickerRef.current &&
+        !colorPickerRef.current.contains(event.target as Node)
+      ) {
+        setColorMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setColorMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [colorMenuOpen]);
+
   const theme = getEffectiveThemePalette(activeTheme, nightMode);
+  const activeColorMeta = CARD_THEMES[activeTheme] || CARD_THEMES.blue;
   const t = UI_TEXT[lang];
   const isRtl = lang === 'ar';
 
@@ -126,47 +208,56 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
     return result;
   }, [sortedActiveLinks]);
 
+  // Quick-action icons above Save Contact strictly show personal Phone, WhatsApp, and Telegram only (no channels)
   const quickActions = useMemo(() => {
-    const phoneItems = sortedActiveLinks.filter((l) => l.type === 'phone');
-    const directWhatsapp = sortedActiveLinks.filter((l) => l.type === 'whatsapp');
-    const whatsappItems =
-      directWhatsapp.length > 0
-        ? directWhatsapp
-        : sortedActiveLinks.filter(
-            (l) => l.type === 'whatsapp_page' || l.type === 'whatsapp_channel'
-          );
-    const directTelegram = sortedActiveLinks.filter((l) => l.type === 'telegram');
-    const telegramItems =
-      directTelegram.length > 0
-        ? directTelegram
-        : sortedActiveLinks.filter((l) => l.type === 'telegram_channel');
+    const phoneItem = sortedActiveLinks.find((l) => l.type === 'phone');
+    const whatsappItem =
+      sortedActiveLinks.find((l) => l.type === 'whatsapp') ||
+      sortedActiveLinks.find(
+        (l) =>
+          l.type !== 'whatsapp_channel' &&
+          l.type !== 'whatsapp_page' &&
+          (l.icon === 'whatsapp' || /wa\.me\//i.test(l.value.trim())) &&
+          !/قناة|channel/i.test(`${l.label} ${l.labelEn || ''} ${l.value}`)
+      );
+    const telegramItem =
+      sortedActiveLinks.find((l) => l.type === 'telegram') ||
+      sortedActiveLinks.find(
+        (l) =>
+          l.type !== 'telegram_channel' &&
+          (l.icon === 'telegram' ||
+            /(?:^|https?:\/\/)(?:www\.)?(?:t\.me|telegram\.me)\//i.test(
+              l.value.trim()
+            )) &&
+          !/قناة|channel|\/s\//i.test(`${l.label} ${l.labelEn || ''} ${l.value}`)
+      );
 
     return [
       {
         key: 'quick-phone',
         icon: 'phone',
-        type: (phoneItems[0]?.type || 'phone') as LinkType,
-        items: phoneItems,
+        linkType: 'phone' as LinkType,
+        target: phoneItem,
         label: lang === 'ar' ? CHANNEL_META.phone.labelAr : CHANNEL_META.phone.labelEn,
         colorClass: 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white shadow-sm shadow-blue-600/25',
       },
       {
         key: 'quick-whatsapp',
         icon: 'whatsapp',
-        type: (whatsappItems[0]?.type || 'whatsapp') as LinkType,
-        items: whatsappItems,
+        linkType: 'whatsapp' as LinkType,
+        target: whatsappItem,
         label: lang === 'ar' ? CHANNEL_META.whatsapp.labelAr : CHANNEL_META.whatsapp.labelEn,
         colorClass: 'bg-[#25D366] hover:bg-[#1EBE5D] text-white shadow-sm shadow-emerald-600/25',
       },
       {
         key: 'quick-telegram',
         icon: 'telegram',
-        type: (telegramItems[0]?.type || 'telegram') as LinkType,
-        items: telegramItems,
+        linkType: 'telegram' as LinkType,
+        target: telegramItem,
         label: lang === 'ar' ? CHANNEL_META.telegram.labelAr : CHANNEL_META.telegram.labelEn,
         colorClass: 'bg-[#229ED9] hover:bg-[#1C8BC0] text-white shadow-sm shadow-sky-600/25',
       },
-    ].filter((action) => action.items.length > 0);
+    ].filter((action): action is typeof action & { target: CardLink } => Boolean(action.target));
   }, [sortedActiveLinks, lang]);
 
   const initials = displayName
@@ -240,7 +331,22 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
               <QrCode className="w-5 h-5" />
             </button>
 
-            <div className="flex items-center gap-2">
+            <div className="relative flex items-center gap-2" ref={colorPickerRef}>
+              {/* Circular Color Picker Button next to Night Mode */}
+              <button
+                type="button"
+                onClick={() => setColorMenuOpen((prev) => !prev)}
+                aria-expanded={colorMenuOpen}
+                aria-label={t.choosePageColor}
+                title={t.choosePageColor}
+                className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl transition-colors cursor-pointer ${theme.secondaryBtnClass}`}
+              >
+                <span
+                  className="w-6 h-6 rounded-full border border-white/60 shadow-sm transition-colors duration-200"
+                  style={{ backgroundColor: activeColorMeta.swatchHex }}
+                />
+              </button>
+
               {onToggleNightMode && (
                 <button
                   type="button"
@@ -271,6 +377,50 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
                   <Share2 className="w-5 h-5" />
                 )}
               </button>
+
+              {/* Expandable All-Colors Palette Row */}
+              {colorMenuOpen && (
+                <div
+                  role="radiogroup"
+                  aria-label={t.choosePageColor}
+                  className={`absolute top-full end-0 mt-2 z-30 flex items-center gap-1 p-1.5 rounded-2xl border shadow-lg backdrop-blur-md transition-all ${
+                    theme.isDark
+                      ? 'bg-zinc-900/95 border-zinc-700'
+                      : 'bg-white/95 border-slate-200'
+                  }`}
+                >
+                  {THEME_LIST.map((item) => {
+                    const selected = activeTheme === item.key;
+                    const title = lang === 'ar' ? item.labelAr : item.labelEn;
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        aria-label={title}
+                        title={title}
+                        onClick={() => {
+                          onSelectTheme(item.key);
+                          setColorMenuOpen(false);
+                        }}
+                        className="w-9 h-9 flex items-center justify-center rounded-full transition-transform hover:scale-110 active:scale-95 cursor-pointer"
+                      >
+                        <span
+                          className={`w-6 h-6 rounded-full flex items-center justify-center transition-all ${
+                            selected
+                              ? 'ring-2 ring-offset-2 ring-slate-400 scale-110 shadow-sm'
+                              : 'border border-black/15'
+                          }`}
+                          style={{ backgroundColor: item.swatchHex }}
+                        >
+                          {selected && <Check className="w-3.5 h-3.5 text-white stroke-[3]" />}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
 
@@ -299,11 +449,46 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
               )}
             </div>
 
-            <h1
-              className={`text-2xl font-bold tracking-tight text-balance ${theme.titleTextClass}`}
-            >
-              {displayName}
-            </h1>
+            <div className="inline-flex items-center justify-center gap-1.5 flex-wrap max-w-full">
+              <h1
+                className={`text-2xl font-bold tracking-tight text-balance ${theme.titleTextClass}`}
+              >
+                {displayName}
+              </h1>
+              {isGoldVerified && (
+                <span
+                  title={t.verifiedBadgeTitle}
+                  aria-label={t.verifiedBadgeTitle}
+                  className="inline-flex items-center justify-center shrink-0"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="w-6 h-6 drop-shadow-sm"
+                    aria-hidden="true"
+                  >
+                    <defs>
+                      <linearGradient id={`gold-seal-${card.id}`} x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stopColor="#FCD34D" />
+                        <stop offset="50%" stopColor="#F59E0B" />
+                        <stop offset="100%" stopColor="#D97706" />
+                      </linearGradient>
+                    </defs>
+                    <path
+                      fill={`url(#gold-seal-${card.id})`}
+                      d="M12 1.75l2.37 1.74 2.91-.36 1.07 2.74 2.57 1.42-.67 2.86 1.24 2.66-2.19 1.97-.36 2.91-2.86.67-1.74 2.37-2.74-1.07-2.66 1.24-1.97-2.19-2.91-.36-.67-2.86-2.37-1.74 1.07-2.74-1.24-2.66 2.19-1.97.36-2.91 2.86-.67L12 1.75z"
+                    />
+                    <path
+                      fill="none"
+                      stroke="#FFFFFF"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M8.7 12.3l2.2 2.2 4.6-4.8"
+                    />
+                  </svg>
+                </span>
+              )}
+            </div>
 
             {displayTitle && (
               <p className={`text-sm sm:text-base font-semibold mt-1 ${theme.subtitleTextClass}`}>
@@ -320,33 +505,12 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
             )}
           </div>
 
-          {/* Colored Quick-Action Icons (Phone, WhatsApp, Telegram) */}
+          {/* Colored Quick-Action Icons (Personal Phone, Personal WhatsApp, Personal Telegram only) */}
           {quickActions.length > 0 && (
             <div className="mt-5 flex items-center justify-center gap-3.5">
               {quickActions.map((action) => {
-                if (action.items.length > 1) {
-                  return (
-                    <button
-                      key={action.key}
-                      type="button"
-                      onClick={() =>
-                        setOpenGroup({
-                          key: action.key,
-                          type: action.type,
-                          items: action.items,
-                        })
-                      }
-                      aria-label={action.label}
-                      title={action.label}
-                      className={`w-12 h-12 rounded-full flex items-center justify-center transition-transform hover:scale-105 active:scale-95 cursor-pointer ${action.colorClass}`}
-                    >
-                      <ChannelIcon icon={action.icon} className="w-5 h-5" />
-                    </button>
-                  );
-                }
-
-                const target = action.items[0];
-                const href = buildActionHref(target.type, target.value);
+                const target = action.target;
+                const href = buildActionHref(action.linkType, target.value);
                 const isExternal = href.startsWith('http');
 
                 return (
@@ -564,48 +728,85 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
             })}
           </div>
 
-          {/* Visitor Color Switcher */}
-          <div className={`mt-7 pt-5 border-t ${theme.dividerClass}`}>
-            <div className="text-center mb-3.5">
-              <span className={`text-xs font-semibold ${theme.mutedTextClass}`}>
-                {t.choosePageColor}
+          {/* Bottom Live Stats Bar: Online Now, Likes (Heart), Views (Eye) */}
+          <div
+            className={`mt-7 pt-4 border-t grid grid-cols-3 gap-2 text-center ${theme.dividerClass}`}
+          >
+            {/* Online Now (Simulated 100–300) */}
+            <div className="flex flex-col items-center justify-center py-1 px-1.5 rounded-2xl">
+              <div className="flex items-center gap-1.5">
+                <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+                </span>
+                <span className={`text-sm sm:text-base font-bold tabular-nums ${theme.titleTextClass}`}>
+                  {onlineCount.toLocaleString()}
+                </span>
+              </div>
+              <span className={`text-[11px] font-medium mt-0.5 truncate max-w-full ${theme.mutedTextClass}`}>
+                {t.onlineNow}
               </span>
             </div>
 
-            <div
-              className="flex items-center justify-center flex-wrap gap-2.5"
-              role="radiogroup"
-              aria-label={t.choosePageColor}
+            {/* Likes (Interactive Heart — Real for members, 1000-3000 ticking for Admin) */}
+            <button
+              type="button"
+              onClick={() => {
+                if (isAdminCard) {
+                  setAdminLikes((prev) => (prev >= 3000 ? 1380 : prev + 1));
+                  if (!isPreview && !liked) {
+                    onLikeCard?.();
+                  }
+                  return;
+                }
+                if (isPreview) {
+                  setPreviewLiked(true);
+                  return;
+                }
+                if (!liked) {
+                  onLikeCard?.();
+                }
+              }}
+              aria-label={t.likeCardAria}
+              aria-pressed={liked || previewLiked}
+              className={`flex flex-col items-center justify-center py-1 px-1.5 rounded-2xl transition-colors cursor-pointer ${
+                theme.isDark ? 'hover:bg-zinc-800/60' : 'hover:bg-slate-100/70'
+              }`}
             >
-              {THEME_LIST.map((item) => {
-                const selected = activeTheme === item.key;
-                const title = lang === 'ar' ? item.labelAr : item.labelEn;
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    aria-label={title}
-                    title={title}
-                    onClick={() => onSelectTheme(item.key)}
-                    className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full transition-transform hover:scale-105 active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-slate-500"
-                  >
-                    <span
-                      className={`w-7 h-7 rounded-full flex items-center justify-center transition-all ${
-                        selected
-                          ? 'ring-2 ring-offset-2 ring-slate-400 scale-110 shadow-sm'
-                          : 'border border-black/10'
-                      }`}
-                      style={{ backgroundColor: item.swatchHex }}
-                    >
-                      {selected && <Check className="w-3.5 h-3.5 text-white stroke-[3]" />}
-                    </span>
-                  </button>
-                );
-              })}
+              <div className="flex items-center gap-1.5">
+                <Heart
+                  className={`w-4 h-4 shrink-0 transition-transform ${
+                    liked || previewLiked
+                      ? 'fill-rose-500 text-rose-500 scale-110'
+                      : 'text-rose-500'
+                  }`}
+                />
+                <span className={`text-sm sm:text-base font-bold tabular-nums ${theme.titleTextClass}`}>
+                  {(isAdminCard
+                    ? adminLikes
+                    : (card.likesCount ?? 0) + (isPreview && previewLiked ? 1 : 0)
+                  ).toLocaleString()}
+                </span>
+              </div>
+              <span className={`text-[11px] font-medium mt-0.5 truncate max-w-full ${theme.mutedTextClass}`}>
+                {t.likesLabel}
+              </span>
+            </button>
+
+            {/* Views (Real for members, 1000-3000 ticking for Admin) */}
+            <div className="flex flex-col items-center justify-center py-1 px-1.5 rounded-2xl">
+              <div className="flex items-center gap-1.5">
+                <Eye className={`w-4 h-4 shrink-0 ${theme.accentTextClass}`} />
+                <span className={`text-sm sm:text-base font-bold tabular-nums ${theme.titleTextClass}`}>
+                  {(isAdminCard ? adminViews : card.viewsCount).toLocaleString()}
+                </span>
+              </div>
+              <span className={`text-[11px] font-medium mt-0.5 truncate max-w-full ${theme.mutedTextClass}`}>
+                {t.views}
+              </span>
             </div>
           </div>
+
         </div>
       </div>
 

@@ -129,6 +129,28 @@
           "type": "integer",
           "description": "Total link clicks across the card"
         },
+        "likesCount": {
+          "type": "integer",
+          "description": "Total real visitor likes on the card"
+        },
+        "isVerified": {
+          "type": "boolean",
+          "description": "Whether the card has the golden verification badge granted by admin"
+        },
+        "verificationStatus": {
+          "type": "string",
+          "description": "Current verification review status",
+          "enum": ["none", "pending", "approved", "suspended"]
+        },
+        "verificationRequestedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when the card owner requested verification"
+        },
+        "isAdminCard": {
+          "type": "boolean",
+          "description": "Marks the platform super admin personal card"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",

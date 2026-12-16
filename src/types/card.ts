@@ -6,6 +6,8 @@ export type LangCode = 'ar' | 'en';
 
 export type PinPosition = 'none' | 'top' | 'bottom';
 
+export type VerificationStatus = 'none' | 'pending' | 'approved' | 'suspended';
+
 export type LinkType =
   | 'phone'
   | 'whatsapp'
@@ -56,6 +58,11 @@ export interface BusinessCard {
   isPublished: boolean;
   viewsCount: number;
   totalClicks: number;
+  likesCount?: number;
+  isVerified?: boolean;
+  verificationStatus?: VerificationStatus;
+  verificationRequestedAt?: unknown;
+  isAdminCard?: boolean;
   createdAt?: unknown;
   updatedAt?: unknown;
 }

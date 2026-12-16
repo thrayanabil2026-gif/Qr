@@ -24,6 +24,7 @@ import {
   buildInviteWhatsAppHref,
   getInviteShareUrl,
   getPermanentCardUrl,
+  isAdminFeaturedCard,
 } from '../lib/cardUtils';
 import { fetchPublicCardSummaryBySlug } from '../lib/cardService';
 import { CardCanvas } from './CardCanvas';
@@ -43,6 +44,8 @@ interface PublicCardViewProps {
   isSignedIn: boolean;
   isDemo?: boolean;
   onRecordClick?: (linkId: string) => void;
+  onLikeCard?: () => void;
+  liked?: boolean;
 }
 
 export const PublicCardView: React.FC<PublicCardViewProps> = ({
@@ -56,6 +59,8 @@ export const PublicCardView: React.FC<PublicCardViewProps> = ({
   isSignedIn,
   isDemo = false,
   onRecordClick,
+  onLikeCard,
+  liked = false,
 }) => {
   const [activeTheme, setActiveTheme] = useState<ThemeKey>(() => {
     return getSavedVisitorTheme(card.id) || card.defaultTheme || 'blue';
@@ -189,10 +194,13 @@ export const PublicCardView: React.FC<PublicCardViewProps> = ({
     document.body.removeChild(link);
   };
 
-  const ctr =
-    card.viewsCount > 0
-      ? Math.min(100, Math.round((card.totalClicks / card.viewsCount) * 100))
-      : 0;
+  const isAdminCard = isAdminFeaturedCard(card);
+  const displayedDesktopViews = isAdminCard
+    ? Math.min(2950, 1860 + (card.viewsCount % 900))
+    : card.viewsCount;
+  const displayedDesktopLikes = isAdminCard
+    ? Math.min(2950, 1420 + ((card.likesCount ?? 0) % 1200))
+    : card.likesCount ?? 0;
 
   return (
     <div
@@ -261,6 +269,8 @@ export const PublicCardView: React.FC<PublicCardViewProps> = ({
               onOpenQr={() => setQrOpen(true)}
               onShare={handleOpenShare}
               shareCopied={shareCopied}
+              onLikeCard={onLikeCard}
+              liked={liked}
               onLinkClick={(link) => {
                 if (!isDemo) {
                   onRecordClick?.(link.id);
@@ -340,10 +350,6 @@ export const PublicCardView: React.FC<PublicCardViewProps> = ({
               <div className="flex items-center justify-center gap-2 tabular-nums">
                 <span className="font-mono-tabular" dir="ltr">
                   QR.Zadtoo.com/{card.slug}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>
-                  {card.viewsCount.toLocaleString()} {t.views}
                 </span>
               </div>
             </div>
@@ -428,21 +434,21 @@ export const PublicCardView: React.FC<PublicCardViewProps> = ({
               >
                 <div>
                   <div className={`text-lg font-bold tabular-nums ${theme.titleTextClass}`}>
-                    {card.viewsCount.toLocaleString()}
+                    {displayedDesktopViews.toLocaleString()}
                   </div>
                   <div className={`text-xs ${theme.mutedTextClass}`}>{t.views}</div>
+                </div>
+                <div>
+                  <div className={`text-lg font-bold tabular-nums ${theme.titleTextClass}`}>
+                    {displayedDesktopLikes.toLocaleString()}
+                  </div>
+                  <div className={`text-xs ${theme.mutedTextClass}`}>{t.likesLabel}</div>
                 </div>
                 <div>
                   <div className={`text-lg font-bold tabular-nums ${theme.titleTextClass}`}>
                     {card.totalClicks.toLocaleString()}
                   </div>
                   <div className={`text-xs ${theme.mutedTextClass}`}>{t.clicks}</div>
-                </div>
-                <div>
-                  <div className={`text-lg font-bold tabular-nums ${theme.titleTextClass}`}>
-                    {ctr}%
-                  </div>
-                  <div className={`text-xs ${theme.mutedTextClass}`}>{t.ctrLabel}</div>
                 </div>
               </div>
             </div>

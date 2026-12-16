@@ -4,10 +4,16 @@ import { auth } from './lib/firebase';
 import {
   fetchPublicCardById,
   fetchPublicCardBySlug,
+  recordCardLike,
   recordCardView,
   recordLinkClick,
 } from './lib/cardService';
-import { getDefaultShowcaseData, normalizeSlug } from './lib/cardUtils';
+import {
+  getDefaultShowcaseData,
+  hasLikedCard,
+  markCardLiked,
+  normalizeSlug,
+} from './lib/cardUtils';
 import { UI_TEXT } from './lib/i18n';
 import { BusinessCard, CardLink, LangCode } from './types/card';
 import { PublicCardView } from './components/PublicCardView';
@@ -17,7 +23,23 @@ const DashboardView = React.lazy(() =>
 );
 
 const INVITE_REF_STORAGE_KEY = 'zadtoo_invite_ref';
-const CARD_CACHE_PREFIX = 'zadtoo_card_cache_v1_';
+const LEGACY_CARD_CACHE_PREFIX = 'zadtoo_card_cache_v1_';
+const CARD_CACHE_PREFIX = 'zadtoo_card_cache_v2_';
+
+function purgeLegacyCardCache(): void {
+  try {
+    const keysToDelete: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(LEGACY_CARD_CACHE_PREFIX)) {
+        keysToDelete.push(k);
+      }
+    }
+    keysToDelete.forEach((k) => localStorage.removeItem(k));
+  } catch {
+    // ignore
+  }
+}
 
 interface CachedCardPayload {
   card: BusinessCard;
@@ -141,6 +163,7 @@ export default function App() {
   const [publicLinks, setPublicLinks] = useState<CardLink[]>([]);
   const [isDemo, setIsDemo] = useState(false);
   const [notFound, setNotFound] = useState(false);
+  const [likedCards, setLikedCards] = useState<Record<string, boolean>>({});
 
   // Sync document lang & RTL/LTR direction
   useEffect(() => {
@@ -203,7 +226,12 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // Load Public Card for Home / Slug / Permanent CardId with instant cache + fast home fallback
+  // Purge any old v1 cache once on startup
+  useEffect(() => {
+    purgeLegacyCardCache();
+  }, []);
+
+  // Load Public Card for Home / Slug / Permanent CardId with instant v2 cache
   useEffect(() => {
     if (route.kind === 'dashboard') return;
 
@@ -221,20 +249,6 @@ export default function App() {
       setNotFound(false);
       setIsDemo(false);
     }
-
-    // Ensure the homepage never stalls on slow mobile networks if cache is empty
-    const homeFallbackTimer =
-      !cached && route.kind === 'home'
-        ? window.setTimeout(() => {
-            if (!cancelled) {
-              const showcase = getDefaultShowcaseData();
-              setPublicCard((prev) => prev || showcase.card);
-              setPublicLinks((prev) => (prev.length > 0 ? prev : showcase.links));
-              setIsDemo(true);
-              setLoadingCard(false);
-            }
-          }, 2500)
-        : null;
 
     const loadCard = async () => {
       try {
@@ -298,9 +312,6 @@ export default function App() {
           setIsDemo(true);
         }
       } finally {
-        if (homeFallbackTimer !== null) {
-          window.clearTimeout(homeFallbackTimer);
-        }
         if (!cancelled) setLoadingCard(false);
       }
     };
@@ -308,9 +319,6 @@ export default function App() {
     void loadCard();
     return () => {
       cancelled = true;
-      if (homeFallbackTimer !== null) {
-        window.clearTimeout(homeFallbackTimer);
-      }
     };
   }, [route]);
 
@@ -404,6 +412,20 @@ export default function App() {
       }
       isSignedIn={Boolean(user)}
       isDemo={isDemo}
+      liked={Boolean(likedCards[publicCard.id] || hasLikedCard(publicCard.id))}
+      onLikeCard={() => {
+        if (!isDemo && publicCard && !hasLikedCard(publicCard.id)) {
+          markCardLiked(publicCard.id);
+          setLikedCards((prev) => ({ ...prev, [publicCard.id]: true }));
+          void recordCardLike(publicCard.id);
+          const updatedCard: BusinessCard = {
+            ...publicCard,
+            likesCount: (publicCard.likesCount ?? 0) + 1,
+          };
+          setPublicCard(updatedCard);
+          writeCardCache(route, updatedCard, publicLinks);
+        }
+      }}
       onRecordClick={(linkId) => {
         if (!isDemo && publicCard) {
           void recordLinkClick(publicCard.id, linkId);

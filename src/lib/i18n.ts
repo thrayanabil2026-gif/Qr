@@ -20,19 +20,19 @@ export const CHANNEL_META: Record<
     defaultIcon: 'phone',
   },
   whatsapp: {
-    labelAr: 'واتساب',
-    labelEn: 'WhatsApp',
+    labelAr: 'واتساب (حساب شخصي)',
+    labelEn: 'WhatsApp (Personal)',
     groupLabelAr: 'تواصل عبر واتساب',
     groupLabelEn: 'WhatsApp Accounts',
     placeholder: '+966500000000',
     defaultIcon: 'whatsapp',
   },
   whatsapp_page: {
-    labelAr: 'صفحة واتساب',
-    labelEn: 'WhatsApp Page',
-    groupLabelAr: 'صفحات واتساب',
-    groupLabelEn: 'WhatsApp Pages',
-    placeholder: 'https://wa.me/c/... أو رابط صفحة واتساب',
+    labelAr: 'قناة واتساب',
+    labelEn: 'WhatsApp Channel',
+    groupLabelAr: 'قنوات واتساب',
+    groupLabelEn: 'WhatsApp Channels',
+    placeholder: 'https://whatsapp.com/channel/...',
     defaultIcon: 'whatsapp',
   },
   whatsapp_channel: {
@@ -44,8 +44,8 @@ export const CHANNEL_META: Record<
     defaultIcon: 'whatsapp',
   },
   telegram: {
-    labelAr: 'تليجرام',
-    labelEn: 'Telegram',
+    labelAr: 'تليجرام (حساب شخصي)',
+    labelEn: 'Telegram (Personal)',
     groupLabelAr: 'حسابات تليجرام',
     groupLabelEn: 'Telegram Accounts',
     placeholder: 'username',
@@ -338,6 +338,22 @@ export const UI_TEXT: Record<
     shareViaNative: string;
     shareViaWhatsApp: string;
     copyInviteLink: string;
+    onlineNow: string;
+    likesLabel: string;
+    likeCardAria: string;
+    verifiedBadgeTitle: string;
+    verificationSectionTitle: string;
+    verificationSectionDesc: string;
+    requestVerificationBtn: string;
+    verificationSentMsg: string;
+    verificationPendingBadge: string;
+    verificationApprovedBadge: string;
+    verificationSuspendedBadge: string;
+    grantVerificationBtn: string;
+    suspendVerificationBtn: string;
+    memberSinceLabel: string;
+    daysUnit: string;
+    adminPendingVerification: string;
   }
 > = {
   ar: {
@@ -470,6 +486,23 @@ export const UI_TEXT: Record<
     shareViaNative: 'مشاركة عبر الجهاز',
     shareViaWhatsApp: 'إرسال عبر واتساب',
     copyInviteLink: 'نسخ رابط الدعوة',
+    onlineNow: 'المتصلون الآن',
+    likesLabel: 'الإعجابات',
+    likeCardAria: 'الإعجاب بالبطاقة',
+    verifiedBadgeTitle: 'حساب موثّق بالشارة الذهبية',
+    verificationSectionTitle: 'توثيق الحساب بالشارة الذهبية',
+    verificationSectionDesc:
+      'شارة التوثيق الذهبية ميزة مدفوعة تخضع لمراجعة الإدارة ولا تُمنح تلقائياً مجاناً.',
+    requestVerificationBtn: 'طلب التوثيق',
+    verificationSentMsg: 'تم إرسال طلبك بنجاح، وهو الآن قيد المراجعة من قِبل الإدارة.',
+    verificationPendingBadge: 'طلب التوثيق قيد المراجعة',
+    verificationApprovedBadge: 'حساب موثّق بالشارة الذهبية',
+    verificationSuspendedBadge: 'التوثيق معلّق',
+    grantVerificationBtn: 'منح التوثيق',
+    suspendVerificationBtn: 'تعليق',
+    memberSinceLabel: 'مدة العضوية',
+    daysUnit: 'يوم',
+    adminPendingVerification: 'طلبات التوثيق',
   },
   en: {
     brand: 'QR.Zadtoo',
@@ -601,5 +634,22 @@ export const UI_TEXT: Record<
     shareViaNative: 'Share via Device',
     shareViaWhatsApp: 'Share on WhatsApp',
     copyInviteLink: 'Copy Invite Link',
+    onlineNow: 'Online Now',
+    likesLabel: 'Likes',
+    likeCardAria: 'Like card',
+    verifiedBadgeTitle: 'Gold Verified Account',
+    verificationSectionTitle: 'Gold Account Verification',
+    verificationSectionDesc:
+      'The gold verification badge is a paid/reviewed status and is not granted automatically for free.',
+    requestVerificationBtn: 'Request Verification',
+    verificationSentMsg: 'Your request has been sent and is under admin review.',
+    verificationPendingBadge: 'Verification Pending',
+    verificationApprovedBadge: 'Gold Verified',
+    verificationSuspendedBadge: 'Verification Suspended',
+    grantVerificationBtn: 'Verify',
+    suspendVerificationBtn: 'Suspend',
+    memberSinceLabel: 'Member for',
+    daysUnit: 'days',
+    adminPendingVerification: 'Verification Requests',
   },
 };

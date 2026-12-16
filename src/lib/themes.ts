@@ -179,13 +179,13 @@ export const CARD_THEMES: Record<ThemeKey, CardThemePalette> = {
 };
 
 export const THEME_LIST: CardThemePalette[] = [
-  CARD_THEMES.red,
-  CARD_THEMES.black,
-  CARD_THEMES.purple,
-  CARD_THEMES.green,
-  CARD_THEMES.gold,
   CARD_THEMES.blue,
+  CARD_THEMES.gold,
+  CARD_THEMES.green,
+  CARD_THEMES.purple,
+  CARD_THEMES.red,
   CARD_THEMES.pink,
+  CARD_THEMES.black,
 ];
 
 const STORAGE_PREFIX = 'zadtoo_visitor_theme_';

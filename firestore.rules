@@ -77,6 +77,10 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidVerificationStatus(status) {
+      return status in ['none', 'pending', 'approved', 'suspended'];
+    }
+
     function isValidBusinessCard(data) {
       return data.keys().hasAll([
           'ownerId', 'slug', 'fullName', 'jobTitle', 'bio', 'avatarUrl',
@@ -86,7 +90,9 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'ownerId', 'slug', 'fullName', 'fullNameEn', 'jobTitle', 'jobTitleEn',
           'bio', 'bioEn', 'avatarUrl', 'businessCardImageUrl', 'defaultTheme', 'layoutStyle', 'defaultLang',
-          'isPublished', 'viewsCount', 'totalClicks', 'createdAt', 'updatedAt'
+          'isPublished', 'viewsCount', 'totalClicks', 'likesCount',
+          'isVerified', 'verificationStatus', 'verificationRequestedAt', 'isAdminCard',
+          'createdAt', 'updatedAt'
         ])
         && isValidId(data.ownerId)
         && isValidSlug(data.slug)
@@ -104,6 +110,11 @@ service cloud.firestore {
         && data.isPublished is bool
         && data.viewsCount is int && data.viewsCount >= 0
         && data.totalClicks is int && data.totalClicks >= 0
+        && (!('likesCount' in data) || (data.likesCount is int && data.likesCount >= 0))
+        && (!('isVerified' in data) || data.isVerified is bool)
+        && (!('verificationStatus' in data) || isValidVerificationStatus(data.verificationStatus))
+        && (!('verificationRequestedAt' in data) || data.verificationRequestedAt is timestamp)
+        && (!('isAdminCard' in data) || data.isAdminCard is bool)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -177,6 +188,10 @@ service cloud.firestore {
         && incoming().ownerId == request.auth.uid
         && incoming().viewsCount == 0
         && incoming().totalClicks == 0
+        && (!('likesCount' in incoming()) || incoming().likesCount == 0)
+        && (!('isVerified' in incoming()) || incoming().isVerified == false || isAdmin())
+        && (!('isAdminCard' in incoming()) || incoming().isAdminCard == false || isAdmin())
+        && (!('verificationStatus' in incoming()) || incoming().verificationStatus == 'none' || isAdmin())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && existsAfter(/databases/$(database)/documents/slugs/$(incoming().slug))
@@ -217,6 +232,38 @@ service cloud.firestore {
           existing().isPublished == true
           && incoming().diff(existing()).affectedKeys().hasOnly(['totalClicks'])
           && incoming().totalClicks == existing().totalClicks + 1
+        )
+        ||
+        // Action 4: Public visitor increments likesCount atomically by +1
+        (
+          existing().isPublished == true
+          && incoming().diff(existing()).affectedKeys().hasOnly(['likesCount'])
+          && (
+            (!('likesCount' in existing()) && incoming().likesCount == 1) ||
+            (('likesCount' in existing()) && incoming().likesCount == existing().likesCount + 1)
+          )
+        )
+        ||
+        // Action 5: Verified card owner submits a paid/reviewed verification request (cannot self-approve)
+        (
+          isVerified() && isCardOwner()
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['verificationStatus', 'verificationRequestedAt', 'updatedAt'])
+          && incoming().verificationStatus == 'pending'
+          && incoming().verificationRequestedAt == request.time
+        )
+        ||
+        // Action 6: Super Admin grants, suspends, or toggles golden verification badge & admin card flag
+        (
+          isAdmin()
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'isVerified', 'verificationStatus', 'isAdminCard', 'updatedAt'
+          ])
         )
       );
 

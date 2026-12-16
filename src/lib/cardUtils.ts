@@ -6,7 +6,7 @@ import {
   VALIDATION_LIMITS,
 } from '../types/card';
 
-export const DEFAULT_AVATAR_PATH = '/src/assets/images/avatar_nabil_profile_1797237729596.jpg';
+export const DEFAULT_AVATAR_PATH = '';
 export const BRANDED_SITE_ORIGIN = 'https://qr.zadtoo.com';
 
 export function isPaymentOrWalletType(type: LinkType): boolean {
@@ -114,6 +114,58 @@ export function getCustomSlugUrl(slug: string, origin?: string): string {
 
 export function getInviteShareUrl(slug: string, origin?: string): string {
   return `${getCustomSlugUrl(slug, origin)}?ref=${encodeURIComponent(slug)}`;
+}
+
+export function isAdminFeaturedCard(card: BusinessCard): boolean {
+  return Boolean(card.isAdminCard) || card.slug.trim().toLowerCase() === 'nabil';
+}
+
+export function isCardGoldVerified(card: BusinessCard): boolean {
+  if (card.verificationStatus === 'suspended') return false;
+  if (card.isVerified === true) return true;
+  if (card.slug.trim().toLowerCase() === 'nabil' && card.isVerified === undefined) {
+    return true;
+  }
+  return false;
+}
+
+export function getMembershipDays(createdAt: unknown): number | null {
+  if (!createdAt) return null;
+  let ms: number | null = null;
+  if (typeof createdAt === 'number') {
+    ms = createdAt;
+  } else if (typeof createdAt === 'string') {
+    const parsed = Date.parse(createdAt);
+    if (!Number.isNaN(parsed)) ms = parsed;
+  } else if (createdAt instanceof Date) {
+    ms = createdAt.getTime();
+  } else if (typeof createdAt === 'object') {
+    const obj = createdAt as { toMillis?: () => number; seconds?: number };
+    if (typeof obj.toMillis === 'function') {
+      ms = obj.toMillis();
+    } else if (typeof obj.seconds === 'number') {
+      ms = obj.seconds * 1000;
+    }
+  }
+  if (ms === null || Number.isNaN(ms)) return null;
+  const diffDays = Math.floor((Date.now() - ms) / 86400000);
+  return Math.max(1, diffDays + 1);
+}
+
+export function hasLikedCard(cardId: string): boolean {
+  try {
+    return localStorage.getItem(`zadtoo_liked_${cardId}`) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function markCardLiked(cardId: string): void {
+  try {
+    localStorage.setItem(`zadtoo_liked_${cardId}`, '1');
+  } catch {
+    // ignore storage errors
+  }
 }
 
 export function buildInviteWhatsAppHref(
@@ -312,19 +364,19 @@ export function getDefaultShowcaseData(): { card: BusinessCard; links: CardLink[
     id: 'nabil',
     ownerId: 'showcase',
     slug: 'nabil',
-    fullName: 'نبيل الثريا',
-    fullNameEn: 'Nabil Al-Thraya',
-    jobTitle: 'مستشار التحول الرقمي وتطوير الأعمال',
-    jobTitleEn: 'Digital Transformation & Business Consultant',
-    bio: 'مرحباً بك في بطاقة التواصل الإلكترونية الخاصة بي — جميع قنوات التواصل والمواقع ووسائل الدفع في مكان واحد.',
-    bioEn: 'Welcome to my digital business card — all my direct contacts, websites, and payment channels in one place.',
-    avatarUrl: DEFAULT_AVATAR_PATH,
+    fullName: 'QR.Zadtoo',
+    fullNameEn: 'QR.Zadtoo',
+    jobTitle: 'بطاقة التواصل الإلكترونية الذكية',
+    jobTitleEn: 'Smart Digital Business Card',
+    bio: 'مرحباً بك في بطاقة التواصل الإلكترونية — جميع قنوات التواصل والمواقع ووسائل الدفع في مكان واحد.',
+    bioEn: 'Welcome to your digital business card — all your direct contacts, websites, and payment channels in one place.',
+    avatarUrl: '',
     defaultTheme: 'blue',
     layoutStyle: 'classic',
     defaultLang: 'ar',
     isPublished: true,
-    viewsCount: 1240,
-    totalClicks: 486,
+    viewsCount: 0,
+    totalClicks: 0,
   };
 
   const links: CardLink[] = [
