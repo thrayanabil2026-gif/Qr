@@ -31,13 +31,19 @@ import {
   Search,
   Shield,
   ShieldCheck,
+  ShoppingBag,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
 import {
   BusinessCard,
+  CardLead,
   CardLink,
+  CardReferral,
+  CardServiceItem,
+  CardTeamMember,
+  CatalogProductId,
   LangCode,
   LayoutStyle,
   LinkType,
@@ -48,21 +54,34 @@ import {
 import { auth, googleProvider } from '../lib/firebase';
 import {
   addCardLink,
+  addCardService,
+  addCardTeamMember,
   adminDeleteCard,
   adminSetCardVerification,
+  adminSetCatalogProductEnabled,
   adminToggleCardPublished,
   checkSlugAvailable,
   createCardWithStarterLinks,
+  deleteCardLead,
   deleteCardLink,
+  deleteCardService,
+  deleteCardTeamMember,
   fetchAllCardsForAdmin,
+  fetchCatalogProductOverrides,
   fetchOwnerCard,
   fetchOwnerCardLinks,
+  fetchOwnerLeads,
+  fetchOwnerReferrals,
+  fetchOwnerServices,
+  fetchOwnerTeamMembers,
   fetchPublicCardSummaryBySlug,
   reorderCardLinks,
   requestCardVerification,
   syncUserProfile,
+  updateCardAddons,
   updateCardLink,
   updateCardProfile,
+  updateCardService,
 } from '../lib/cardService';
 import {
   compressImageToDataUrl,
@@ -82,9 +101,11 @@ import {
   saveNightMode,
   THEME_LIST,
 } from '../lib/themes';
+import { isProductGloballyEnabled, PLATFORM_PRODUCTS } from '../lib/catalogProducts';
 import { CHANNEL_META, ICON_OPTIONS, UI_TEXT } from '../lib/i18n';
 import { ChannelIcon } from './ChannelIcon';
 import { CardCanvas } from './CardCanvas';
+import { ProductsHubTab } from './ProductsHubTab';
 
 interface DashboardViewProps {
   user: User | null;
@@ -96,7 +117,7 @@ interface DashboardViewProps {
   onExitDashboard: (targetSlug?: string) => void;
 }
 
-type DashboardTab = 'links' | 'appearance' | 'qr' | 'overview' | 'admin';
+type DashboardTab = 'links' | 'products' | 'appearance' | 'qr' | 'overview' | 'admin';
 
 const ADMIN_EMAIL = 'thrayanabil2026@gmail.com';
 
@@ -187,6 +208,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [inviterCard, setInviterCard] = useState<BusinessCard | null>(null);
   const [inviterImgErr, setInviterImgErr] = useState(false);
 
+  // Services & Products Hub State
+  const [catalogOverrides, setCatalogOverrides] = useState<Record<string, boolean>>({});
+  const [services, setServices] = useState<CardServiceItem[]>([]);
+  const [leads, setLeads] = useState<CardLead[]>([]);
+  const [teamMembers, setTeamMembers] = useState<CardTeamMember[]>([]);
+  const [referrals, setReferrals] = useState<CardReferral[]>([]);
+  const [adminTogglingProductId, setAdminTogglingProductId] =
+    useState<CatalogProductId | null>(null);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cardImageInputRef = useRef<HTMLInputElement>(null);
 
@@ -229,6 +259,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     if (!authReady || !user) {
       setCard(null);
       setLinks([]);
+      setServices([]);
+      setLeads([]);
+      setTeamMembers([]);
+      setReferrals([]);
       return;
     }
 
@@ -238,8 +272,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       setErrorMessage('');
       try {
         await syncUserProfile(user);
-        const ownerCard = await fetchOwnerCard(user.uid);
+        const [ownerCard, overrides] = await Promise.all([
+          fetchOwnerCard(user.uid),
+          fetchCatalogProductOverrides(),
+        ]);
         if (cancelled) return;
+        setCatalogOverrides(overrides);
+
         if (ownerCard) {
           const userIsAdmin = Boolean(
             user.emailVerified && user.email?.toLowerCase() === ADMIN_EMAIL
@@ -260,9 +299,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           }
           setCard(resolvedCard);
           hydrateDraftFromCard(resolvedCard);
-          const ownerLinks = await fetchOwnerCardLinks(resolvedCard.id);
+
+          const [ownerLinks, ownerServices, ownerLeads, ownerTeam, ownerReferrals] =
+            await Promise.all([
+              fetchOwnerCardLinks(resolvedCard.id),
+              fetchOwnerServices(resolvedCard.id).catch(() => [] as CardServiceItem[]),
+              fetchOwnerLeads(resolvedCard.id).catch(() => [] as CardLead[]),
+              fetchOwnerTeamMembers(resolvedCard.id).catch(() => [] as CardTeamMember[]),
+              fetchOwnerReferrals(resolvedCard.id).catch(() => [] as CardReferral[]),
+            ]);
+
           if (!cancelled) {
             setLinks(ownerLinks);
+            setServices(ownerServices);
+            setLeads(ownerLeads);
+            setTeamMembers(ownerTeam);
+            setReferrals(ownerReferrals);
           }
         } else {
           setCard(null);
@@ -423,13 +475,24 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           defaultLang: lang,
         },
         starterLinks,
-        isAdmin
+        isAdmin,
+        inviterCard
+          ? {
+              cardId: inviterCard.id,
+              slug: inviterCard.slug,
+              ownerId: inviterCard.ownerId,
+            }
+          : undefined
       );
 
       setCard(created);
       hydrateDraftFromCard(created);
       const ownerLinks = await fetchOwnerCardLinks(created.id);
       setLinks(ownerLinks);
+      setServices([]);
+      setLeads([]);
+      setTeamMembers([]);
+      setReferrals([]);
       showToast(t.saved);
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Failed to create card');
@@ -796,6 +859,154 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     } catch (err) {
       setAdminCards(prevList);
       setErrorMessage(err instanceof Error ? err.message : 'Failed to delete card');
+    }
+  };
+
+  // Services & Products Hub Handlers
+  const handleToggleProduct = async (productId: CatalogProductId) => {
+    if (!card) return;
+    const prev = card.enabledProducts || [];
+    const exists = prev.includes(productId);
+    const next = exists
+      ? prev.filter((id) => id !== productId)
+      : [...prev, productId];
+    setCard({ ...card, enabledProducts: next });
+    try {
+      await updateCardAddons(card.id, { enabledProducts: next });
+      showToast(t.saved);
+    } catch (err) {
+      setCard({ ...card, enabledProducts: prev });
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to toggle product');
+    }
+  };
+
+  const handleUpdateAddons = async (
+    updates: Partial<{ companyName: string; workHours: string }>
+  ) => {
+    if (!card) return;
+    const prevCard = card;
+    setCard({ ...card, ...updates });
+    try {
+      await updateCardAddons(card.id, updates);
+      showToast(t.saved);
+    } catch (err) {
+      setCard(prevCard);
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to update settings');
+    }
+  };
+
+  const handleAddService = async (input: {
+    title: string;
+    titleEn?: string;
+    description?: string;
+    descriptionEn?: string;
+    price?: string;
+    actionType: 'whatsapp' | 'link';
+    actionValue?: string;
+  }) => {
+    if (!user || !card) return;
+    try {
+      const created = await addCardService(user.uid, card.id, {
+        ...input,
+        sortOrder: services.length,
+      });
+      setServices((prev) => [...prev, created]);
+      showToast(t.saved);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to add service');
+    }
+  };
+
+  const handleToggleServiceActive = async (svc: CardServiceItem) => {
+    if (!card) return;
+    const nextActive = !svc.isActive;
+    setServices((prev) =>
+      prev.map((s) => (s.id === svc.id ? { ...s, isActive: nextActive } : s))
+    );
+    try {
+      await updateCardService(card.id, svc.id, { isActive: nextActive });
+      showToast(t.saved);
+    } catch (err) {
+      setServices((prev) =>
+        prev.map((s) => (s.id === svc.id ? { ...s, isActive: svc.isActive } : s))
+      );
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to update service');
+    }
+  };
+
+  const handleDeleteService = async (serviceId: string) => {
+    if (!card) return;
+    const prevList = services;
+    setServices((prev) => prev.filter((s) => s.id !== serviceId));
+    try {
+      await deleteCardService(card.id, serviceId);
+      showToast(t.saved);
+    } catch (err) {
+      setServices(prevList);
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to delete service');
+    }
+  };
+
+  const handleDeleteLead = async (leadId: string) => {
+    if (!card) return;
+    const prevList = leads;
+    setLeads((prev) => prev.filter((l) => l.id !== leadId));
+    try {
+      await deleteCardLead(card.id, leadId);
+      showToast(t.saved);
+    } catch (err) {
+      setLeads(prevList);
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to delete inquiry');
+    }
+  };
+
+  const handleAddTeamMember = async (input: {
+    name: string;
+    role?: string;
+    slugOrPhone?: string;
+  }) => {
+    if (!user || !card) return;
+    try {
+      const created = await addCardTeamMember(user.uid, card.id, {
+        ...input,
+        sortOrder: teamMembers.length,
+      });
+      setTeamMembers((prev) => [...prev, created]);
+      showToast(t.saved);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to add team member');
+    }
+  };
+
+  const handleDeleteTeamMember = async (memberId: string) => {
+    if (!card) return;
+    const prevList = teamMembers;
+    setTeamMembers((prev) => prev.filter((m) => m.id !== memberId));
+    try {
+      await deleteCardTeamMember(card.id, memberId);
+      showToast(t.saved);
+    } catch (err) {
+      setTeamMembers(prevList);
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to remove team member');
+    }
+  };
+
+  const handleAdminToggleProductVisibility = async (productId: CatalogProductId) => {
+    const currentlyEnabled = isProductGloballyEnabled(productId, catalogOverrides);
+    const nextEnabled = !currentlyEnabled;
+    const prevMap = catalogOverrides;
+    setAdminTogglingProductId(productId);
+    setCatalogOverrides((prev) => ({ ...prev, [productId]: nextEnabled }));
+    try {
+      await adminSetCatalogProductEnabled(productId, nextEnabled);
+      showToast(t.saved);
+    } catch (err) {
+      setCatalogOverrides(prevMap);
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Failed to update product visibility'
+      );
+    } finally {
+      setAdminTogglingProductId(null);
     }
   };
 
@@ -1174,6 +1385,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const navItems: { id: DashboardTab; label: string; icon: React.ReactNode }[] = [
     { id: 'links', label: t.tabLinks, icon: <Link2 className="w-4 h-4" /> },
+    { id: 'products', label: t.tabProducts, icon: <ShoppingBag className="w-4 h-4" /> },
     { id: 'appearance', label: t.tabAppearance, icon: <Palette className="w-4 h-4" /> },
     { id: 'qr', label: t.tabQr, icon: <QrCode className="w-4 h-4" /> },
     { id: 'overview', label: t.tabOverview, icon: <BarChart3 className="w-4 h-4" /> },
@@ -1268,7 +1480,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <div className="flex flex-col lg:flex-row gap-6 items-start">
           {/* Sidebar Navigation */}
           <aside className="w-full lg:w-60 shrink-0 bg-white border border-slate-200 rounded-2xl p-2">
-            <nav className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-1 gap-1">
+            <nav className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-1 gap-1">
               {navItems.map((item) => {
                 const active = activeTab === item.id;
                 return (
@@ -1502,6 +1714,31 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   </div>
                 )}
               </div>
+            )}
+
+            {/* TAB 1B: SERVICES & PRODUCTS HUB */}
+            {activeTab === 'products' && (
+              <ProductsHubTab
+                card={card}
+                lang={lang}
+                isAdmin={isAdmin}
+                catalogOverrides={catalogOverrides}
+                services={services}
+                leads={leads}
+                teamMembers={teamMembers}
+                referrals={referrals}
+                verificationBusy={verificationBusy}
+                verificationNotice={verificationNotice}
+                onRequestVerification={handleRequestVerification}
+                onToggleProduct={handleToggleProduct}
+                onUpdateAddons={handleUpdateAddons}
+                onAddService={handleAddService}
+                onToggleServiceActive={handleToggleServiceActive}
+                onDeleteService={handleDeleteService}
+                onDeleteLead={handleDeleteLead}
+                onAddTeamMember={handleAddTeamMember}
+                onDeleteTeamMember={handleDeleteTeamMember}
+              />
             )}
 
             {/* TAB 2: PROFILE & APPEARANCE */}
@@ -2114,6 +2351,56 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   </div>
                 </div>
 
+                {/* Admin Control: Member Product Visibility */}
+                <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6">
+                  <div className="mb-4">
+                    <h2 className="text-lg font-bold text-slate-900">{t.adminProductsTitle}</h2>
+                    <p className="text-xs text-slate-500 mt-0.5">{t.adminProductsSubtitle}</p>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {PLATFORM_PRODUCTS.map((prod) => {
+                      const visible = isProductGloballyEnabled(prod.id, catalogOverrides);
+                      const busy = adminTogglingProductId === prod.id;
+                      const prodTitle = lang === 'ar' ? prod.titleAr : prod.titleEn;
+
+                      return (
+                        <div
+                          key={prod.id}
+                          className="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-slate-200 bg-slate-50/50"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-mono-tabular text-slate-500">
+                              {prod.code} ·{' '}
+                              {(lang === 'ar' ? prod.badgeLabelAr : prod.badgeLabelEn) ||
+                                t.freeBadge}
+                            </div>
+                            <div className="text-sm font-bold text-slate-900 truncate">
+                              {prodTitle}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleAdminToggleProductVisibility(prod.id)}
+                            className={`min-h-[38px] px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap disabled:opacity-60 ${
+                              visible
+                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                                : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-100'
+                            }`}
+                          >
+                            {visible ? (
+                              <Eye className="w-3.5 h-3.5" />
+                            ) : (
+                              <EyeOff className="w-3.5 h-3.5" />
+                            )}
+                            <span>{visible ? t.adminProductVisible : t.adminProductHidden}</span>
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
                     <div>
@@ -2332,6 +2619,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 });
               }}
               lang={lang}
+              catalogOverrides={catalogOverrides}
+              services={services}
+              teamMembers={teamMembers}
               isPreview
             />
           </aside>

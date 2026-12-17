@@ -92,6 +92,7 @@ service cloud.firestore {
           'bio', 'bioEn', 'avatarUrl', 'businessCardImageUrl', 'defaultTheme', 'layoutStyle', 'defaultLang',
           'isPublished', 'viewsCount', 'totalClicks', 'likesCount',
           'isVerified', 'verificationStatus', 'verificationRequestedAt', 'isAdminCard',
+          'enabledProducts', 'referredBy', 'companyName', 'workHours',
           'createdAt', 'updatedAt'
         ])
         && isValidId(data.ownerId)
@@ -115,6 +116,17 @@ service cloud.firestore {
         && (!('verificationStatus' in data) || isValidVerificationStatus(data.verificationStatus))
         && (!('verificationRequestedAt' in data) || data.verificationRequestedAt is timestamp)
         && (!('isAdminCard' in data) || data.isAdminCard is bool)
+        && (!('enabledProducts' in data) || (
+          data.enabledProducts is list
+          && data.enabledProducts.size() <= 10
+          && data.enabledProducts.hasOnly([
+            'services_storefront', 'qr_wallpaper_nfc', 'referral_rewards',
+            'team_cards', 'lead_capture', 'business_hours', 'gold_verification'
+          ])
+        ))
+        && (!('referredBy' in data) || (data.referredBy is string && data.referredBy.size() <= 40))
+        && (!('companyName' in data) || (data.companyName is string && data.companyName.size() <= 120))
+        && (!('workHours' in data) || (data.workHours is string && data.workHours.size() <= 240))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -150,6 +162,74 @@ service cloud.firestore {
         && data.keys().hasOnly(['cardId', 'ownerId', 'createdAt'])
         && isValidId(data.cardId)
         && isValidId(data.ownerId)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidProductId(pid) {
+      return pid in [
+        'services_storefront', 'qr_wallpaper_nfc', 'referral_rewards',
+        'team_cards', 'lead_capture', 'business_hours', 'gold_verification'
+      ];
+    }
+
+    function isValidCatalogProductSetting(data) {
+      return data.keys().hasAll(['id', 'isEnabledForMembers', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'isEnabledForMembers', 'updatedAt'])
+        && isValidProductId(data.id)
+        && data.isEnabledForMembers is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCardService(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'actionType', 'isActive', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'titleEn', 'description', 'descriptionEn',
+          'price', 'actionType', 'actionValue', 'isActive', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
+        && (!('titleEn' in data) || (data.titleEn is string && data.titleEn.size() <= 100))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 240))
+        && (!('descriptionEn' in data) || (data.descriptionEn is string && data.descriptionEn.size() <= 240))
+        && (!('price' in data) || (data.price is string && data.price.size() <= 40))
+        && data.actionType in ['whatsapp', 'link']
+        && (!('actionValue' in data) || (data.actionValue is string && data.actionValue.size() <= 500))
+        && data.isActive is bool
+        && data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCardLead(data) {
+      return data.keys().hasAll(['cardOwnerId', 'visitorName', 'visitorPhone', 'message', 'createdAt'])
+        && data.keys().hasOnly(['cardOwnerId', 'visitorName', 'visitorPhone', 'message', 'createdAt'])
+        && isValidId(data.cardOwnerId)
+        && data.visitorName is string && data.visitorName.size() >= 1 && data.visitorName.size() <= 80
+        && data.visitorPhone is string && data.visitorPhone.size() >= 1 && data.visitorPhone.size() <= 40
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 400
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCardTeamMember(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'isActive', 'sortOrder', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'role', 'slugOrPhone', 'isActive', 'sortOrder', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && (!('role' in data) || (data.role is string && data.role.size() <= 80))
+        && (!('slugOrPhone' in data) || (data.slugOrPhone is string && data.slugOrPhone.size() <= 80))
+        && data.isActive is bool
+        && data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCardReferral(data) {
+      return data.keys().hasAll(['inviterCardId', 'referredSlug', 'createdAt'])
+        && data.keys().hasOnly(['inviterCardId', 'referredSlug', 'createdAt'])
+        && isValidId(data.inviterCardId)
+        && isValidSlug(data.referredSlug)
         && data.createdAt is timestamp;
     }
 
@@ -208,7 +288,7 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'slug', 'fullName', 'fullNameEn', 'jobTitle', 'jobTitleEn',
             'bio', 'bioEn', 'avatarUrl', 'businessCardImageUrl', 'defaultTheme', 'layoutStyle',
-            'defaultLang', 'isPublished', 'updatedAt'
+            'defaultLang', 'isPublished', 'enabledProducts', 'companyName', 'workHours', 'updatedAt'
           ])
           && (
             incoming().slug == existing().slug ||
@@ -322,6 +402,142 @@ service cloud.firestore {
 
         allow delete: if isVerified() && isValidId(cardId) && isValidId(linkId) && (isParentOwner() || isAdmin());
       }
+
+      // Master Gate Subcollection: Card Services & Products
+      match /services/{serviceId} {
+        function parentCard() {
+          return get(/databases/$(database)/documents/cards/$(cardId)).data;
+        }
+
+        function isParentOwner() {
+          return isSignedIn() && parentCard().ownerId == request.auth.uid;
+        }
+
+        allow get: if isValidId(cardId) && isValidId(serviceId)
+          && ((parentCard().isPublished == true && existing().isActive == true) || isParentOwner() || isAdmin());
+
+        allow list: if isValidId(cardId)
+          && ((parentCard().isPublished == true && resource.data.isActive == true) || isParentOwner() || isAdmin());
+
+        allow create: if isVerified() && isValidId(cardId) && isValidId(serviceId)
+          && isValidCardService(incoming())
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/cards/$(cardId))
+          && parentCard().ownerId == request.auth.uid;
+
+        allow update: if isValidId(cardId) && isValidId(serviceId) && isValidCardService(incoming())
+          && isVerified() && (isParentOwner() || isAdmin())
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'titleEn', 'description', 'descriptionEn',
+            'price', 'actionType', 'actionValue', 'isActive', 'sortOrder', 'updatedAt'
+          ]);
+
+        allow delete: if isVerified() && isValidId(cardId) && isValidId(serviceId) && (isParentOwner() || isAdmin());
+      }
+
+      // Master Gate Subcollection: Visitor Leads (PII Isolated to Card Owner & Admin)
+      match /leads/{leadId} {
+        function parentCard() {
+          return get(/databases/$(database)/documents/cards/$(cardId)).data;
+        }
+
+        function isParentOwner() {
+          return isSignedIn() && parentCard().ownerId == request.auth.uid;
+        }
+
+        allow get: if isValidId(cardId) && isValidId(leadId) && (isParentOwner() || isAdmin());
+        allow list: if isValidId(cardId) && (isParentOwner() || isAdmin());
+
+        allow create: if isValidId(cardId) && isValidId(leadId)
+          && isValidCardLead(incoming())
+          && exists(/databases/$(database)/documents/cards/$(cardId))
+          && parentCard().isPublished == true
+          && incoming().cardOwnerId == parentCard().ownerId
+          && incoming().createdAt == request.time;
+
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(cardId) && isValidId(leadId) && (isParentOwner() || isAdmin());
+      }
+
+      // Master Gate Subcollection: Team & Organization Members
+      match /team/{memberId} {
+        function parentCard() {
+          return get(/databases/$(database)/documents/cards/$(cardId)).data;
+        }
+
+        function isParentOwner() {
+          return isSignedIn() && parentCard().ownerId == request.auth.uid;
+        }
+
+        allow get: if isValidId(cardId) && isValidId(memberId)
+          && ((parentCard().isPublished == true && existing().isActive == true) || isParentOwner() || isAdmin());
+
+        allow list: if isValidId(cardId)
+          && ((parentCard().isPublished == true && resource.data.isActive == true) || isParentOwner() || isAdmin());
+
+        allow create: if isVerified() && isValidId(cardId) && isValidId(memberId)
+          && isValidCardTeamMember(incoming())
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/cards/$(cardId))
+          && parentCard().ownerId == request.auth.uid;
+
+        allow update: if isValidId(cardId) && isValidId(memberId) && isValidCardTeamMember(incoming())
+          && isVerified() && (isParentOwner() || isAdmin())
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'role', 'slugOrPhone', 'isActive', 'sortOrder', 'updatedAt'
+          ]);
+
+        allow delete: if isVerified() && isValidId(cardId) && isValidId(memberId) && (isParentOwner() || isAdmin());
+      }
+
+      // Master Gate Subcollection: Verified Invite Referrals
+      match /referrals/{referredCardId} {
+        function parentCard() {
+          return get(/databases/$(database)/documents/cards/$(cardId)).data;
+        }
+
+        function isParentOwner() {
+          return isSignedIn() && parentCard().ownerId == request.auth.uid;
+        }
+
+        allow get: if isValidId(cardId) && isValidId(referredCardId) && (isParentOwner() || isAdmin());
+        allow list: if isValidId(cardId) && (isParentOwner() || isAdmin());
+
+        allow create: if isVerified() && isValidId(cardId) && isValidId(referredCardId)
+          && isValidCardReferral(incoming())
+          && incoming().inviterCardId == cardId
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/cards/$(cardId))
+          && existsAfter(/databases/$(database)/documents/cards/$(referredCardId))
+          && getAfter(/databases/$(database)/documents/cards/$(referredCardId)).data.ownerId == request.auth.uid;
+
+        allow update: if false;
+        allow delete: if isAdmin() && isValidId(cardId) && isValidId(referredCardId);
+      }
+    }
+
+    // Platform Products & Services Visibility Controls (Admin Managed)
+    match /catalogProducts/{productId} {
+      allow get: if isValidId(productId);
+      allow list: if true;
+
+      allow create, update: if isAdmin()
+        && isValidId(productId)
+        && isValidCatalogProductSetting(incoming())
+        && incoming().id == productId
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isAdmin() && isValidId(productId);
     }
 
     // Unique Handle / Slug Directory

@@ -17,7 +17,12 @@ import {
 } from 'firebase/firestore';
 import {
   BusinessCard,
+  CardLead,
   CardLink,
+  CardReferral,
+  CardServiceItem,
+  CardTeamMember,
+  CatalogProductId,
   LangCode,
   LayoutStyle,
   LinkType,
@@ -77,9 +82,16 @@ export async function checkSlugAvailable(slug: string): Promise<boolean> {
   }
 }
 
+export interface PublicCardBundle {
+  card: BusinessCard;
+  links: CardLink[];
+  services: CardServiceItem[];
+  team: CardTeamMember[];
+}
+
 export async function fetchPublicCardBySlug(
   slug: string
-): Promise<{ card: BusinessCard; links: CardLink[] } | null> {
+): Promise<PublicCardBundle | null> {
   const cleanSlug = slug.trim().toLowerCase();
   if (!VALIDATION_LIMITS.SLUG_REGEX.test(cleanSlug) || cleanSlug.length < VALIDATION_LIMITS.SLUG_MIN) {
     return null;
@@ -120,7 +132,7 @@ export async function fetchPublicCardSummaryBySlug(
 
 export async function fetchPublicCardById(
   cardId: string
-): Promise<{ card: BusinessCard; links: CardLink[] } | null> {
+): Promise<PublicCardBundle | null> {
   if (!VALIDATION_LIMITS.ID_REGEX.test(cardId)) return null;
   const cardPath = `cards/${cardId}`;
   try {
@@ -136,7 +148,33 @@ export async function fetchPublicCardById(
       orderBy('sortOrder', 'asc'),
       limit(100)
     );
-    const linksSnap = await getDocs(linksQ);
+
+    const enabled = Array.isArray(cardData.enabledProducts) ? cardData.enabledProducts : [];
+    const shouldFetchServices = enabled.includes('services_storefront');
+    const shouldFetchTeam = enabled.includes('team_cards');
+
+    const [linksSnap, servicesSnap, teamSnap] = await Promise.all([
+      getDocs(linksQ),
+      shouldFetchServices
+        ? getDocs(
+            query(
+              collection(db, 'cards', cardId, 'services'),
+              where('isActive', '==', true),
+              limit(50)
+            )
+          ).catch(() => null)
+        : Promise.resolve(null),
+      shouldFetchTeam
+        ? getDocs(
+            query(
+              collection(db, 'cards', cardId, 'team'),
+              where('isActive', '==', true),
+              limit(50)
+            )
+          ).catch(() => null)
+        : Promise.resolve(null),
+    ]);
+
     const links: CardLink[] = sortCardLinks(
       linksSnap.docs.map((d) => ({
         id: d.id,
@@ -144,9 +182,29 @@ export async function fetchPublicCardById(
       }))
     );
 
+    const services: CardServiceItem[] = servicesSnap
+      ? servicesSnap.docs
+          .map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<CardServiceItem, 'id'>),
+          }))
+          .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+      : [];
+
+    const team: CardTeamMember[] = teamSnap
+      ? teamSnap.docs
+          .map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<CardTeamMember, 'id'>),
+          }))
+          .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+      : [];
+
     return {
       card: { id: cardSnap.id, ...cardData },
       links,
+      services,
+      team,
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, cardPath);
@@ -216,12 +274,16 @@ export async function createCardWithStarterLinks(
   uid: string,
   input: CreateCardInput,
   starterLinks: StarterLinkInput[],
-  isAdminUser = false
+  isAdminUser = false,
+  inviter?: { cardId: string; slug: string; ownerId?: string }
 ): Promise<BusinessCard> {
   const cardRef = doc(collection(db, 'cards'));
   const cardId = cardRef.id;
   const cleanSlug = sanitizeStr(input.slug.toLowerCase(), VALIDATION_LIMITS.SLUG_MAX);
   const slugRef = doc(db, 'slugs', cleanSlug);
+  const cleanInviterSlug = inviter?.slug
+    ? sanitizeStr(inviter.slug.toLowerCase(), VALIDATION_LIMITS.SLUG_MAX)
+    : '';
 
   const cardPayload = {
     ownerId: uid,
@@ -251,6 +313,8 @@ export async function createCardWithStarterLinks(
     isVerified: isAdminUser,
     verificationStatus: (isAdminUser ? 'approved' : 'none') as 'approved' | 'none',
     isAdminCard: isAdminUser,
+    enabledProducts: [] as CatalogProductId[],
+    ...(cleanInviterSlug ? { referredBy: cleanInviterSlug } : {}),
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
@@ -263,6 +327,21 @@ export async function createCardWithStarterLinks(
       ownerId: uid,
       createdAt: serverTimestamp(),
     });
+
+    if (
+      inviter?.cardId &&
+      VALIDATION_LIMITS.ID_REGEX.test(inviter.cardId) &&
+      inviter.ownerId &&
+      inviter.ownerId !== 'showcase' &&
+      inviter.cardId !== cardId &&
+      cleanInviterSlug
+    ) {
+      batch.set(doc(db, 'cards', inviter.cardId, 'referrals', cardId), {
+        inviterCardId: inviter.cardId,
+        referredSlug: cleanSlug,
+        createdAt: serverTimestamp(),
+      });
+    }
 
     starterLinks.forEach((link, idx) => {
       const linkRef = doc(collection(db, 'cards', cardId, 'links'));
@@ -587,9 +666,19 @@ export async function adminSetCardVerification(
 export async function adminDeleteCard(cardId: string, slug: string): Promise<void> {
   const path = `cards/${cardId}`;
   try {
-    const linksSnap = await getDocs(query(collection(db, 'cards', cardId, 'links'), limit(100)));
+    const [linksSnap, servicesSnap, leadsSnap, teamSnap, referralsSnap] = await Promise.all([
+      getDocs(query(collection(db, 'cards', cardId, 'links'), limit(100))),
+      getDocs(query(collection(db, 'cards', cardId, 'services'), limit(60))).catch(() => null),
+      getDocs(query(collection(db, 'cards', cardId, 'leads'), limit(60))).catch(() => null),
+      getDocs(query(collection(db, 'cards', cardId, 'team'), limit(60))).catch(() => null),
+      getDocs(query(collection(db, 'cards', cardId, 'referrals'), limit(60))).catch(() => null),
+    ]);
     const batch = writeBatch(db);
     linksSnap.docs.forEach((d) => batch.delete(d.ref));
+    servicesSnap?.docs.forEach((d) => batch.delete(d.ref));
+    leadsSnap?.docs.forEach((d) => batch.delete(d.ref));
+    teamSnap?.docs.forEach((d) => batch.delete(d.ref));
+    referralsSnap?.docs.forEach((d) => batch.delete(d.ref));
     if (slug) {
       batch.delete(doc(db, 'slugs', slug));
     }
@@ -599,4 +688,338 @@ export async function adminDeleteCard(cardId: string, slug: string): Promise<voi
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
+
+// ---------------------------------------------------------
+// Services & Products Catalog + Card Add-on Workspaces
+// ---------------------------------------------------------
+
+const VALID_PRODUCT_IDS: ReadonlySet<CatalogProductId> = new Set([
+  'services_storefront',
+  'qr_wallpaper_nfc',
+  'referral_rewards',
+  'team_cards',
+  'lead_capture',
+  'business_hours',
+  'gold_verification',
+]);
+
+export async function fetchCatalogProductOverrides(): Promise<Record<string, boolean>> {
+  try {
+    const snap = await getDocs(query(collection(db, 'catalogProducts'), limit(30)));
+    const map: Record<string, boolean> = {};
+    snap.docs.forEach((d) => {
+      const data = d.data() as { id?: string; isEnabledForMembers?: boolean };
+      if (typeof data.isEnabledForMembers === 'boolean') {
+        map[data.id || d.id] = data.isEnabledForMembers;
+      }
+    });
+    return map;
+  } catch {
+    return {};
+  }
+}
+
+export async function adminSetCatalogProductEnabled(
+  productId: CatalogProductId,
+  isEnabledForMembers: boolean
+): Promise<void> {
+  const path = `catalogProducts/${productId}`;
+  try {
+    await setDoc(doc(db, 'catalogProducts', productId), {
+      id: productId,
+      isEnabledForMembers,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function updateCardAddons(
+  cardId: string,
+  updates: Partial<{
+    enabledProducts: CatalogProductId[];
+    companyName: string;
+    workHours: string;
+  }>
+): Promise<void> {
+  const path = `cards/${cardId}`;
+  const payload: Record<string, unknown> = {
+    updatedAt: serverTimestamp(),
+  };
+
+  if (updates.enabledProducts !== undefined) {
+    const deduped = Array.from(
+      new Set(updates.enabledProducts.filter((id) => VALID_PRODUCT_IDS.has(id)))
+    ).slice(0, 10);
+    payload.enabledProducts = deduped;
+  }
+  if (updates.companyName !== undefined) {
+    payload.companyName = sanitizeStr(updates.companyName, VALIDATION_LIMITS.COMPANY_NAME_MAX);
+  }
+  if (updates.workHours !== undefined) {
+    payload.workHours = sanitizeStr(updates.workHours, VALIDATION_LIMITS.WORK_HOURS_MAX);
+  }
+
+  try {
+    await updateDoc(doc(db, 'cards', cardId), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function fetchOwnerServices(cardId: string): Promise<CardServiceItem[]> {
+  const path = `cards/${cardId}/services`;
+  try {
+    const q = query(
+      collection(db, 'cards', cardId, 'services'),
+      orderBy('sortOrder', 'asc'),
+      limit(50)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<CardServiceItem, 'id'>),
+    }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function addCardService(
+  uid: string,
+  cardId: string,
+  input: {
+    title: string;
+    titleEn?: string;
+    description?: string;
+    descriptionEn?: string;
+    price?: string;
+    actionType: 'whatsapp' | 'link';
+    actionValue?: string;
+    sortOrder: number;
+  }
+): Promise<CardServiceItem> {
+  const ref = doc(collection(db, 'cards', cardId, 'services'));
+  const title = sanitizeStr(input.title, VALIDATION_LIMITS.SERVICE_TITLE_MAX);
+  const titleEn = sanitizeStr(input.titleEn, VALIDATION_LIMITS.SERVICE_TITLE_MAX);
+  const description = sanitizeStr(input.description, VALIDATION_LIMITS.SERVICE_DESC_MAX);
+  const descriptionEn = sanitizeStr(input.descriptionEn, VALIDATION_LIMITS.SERVICE_DESC_MAX);
+  const price = sanitizeStr(input.price, VALIDATION_LIMITS.SERVICE_PRICE_MAX);
+  const actionValue = sanitizeStr(input.actionValue, VALIDATION_LIMITS.LINK_VALUE_MAX);
+
+  const payload = {
+    ownerId: uid,
+    title,
+    ...(titleEn ? { titleEn } : {}),
+    ...(description ? { description } : {}),
+    ...(descriptionEn ? { descriptionEn } : {}),
+    ...(price ? { price } : {}),
+    actionType: input.actionType,
+    ...(actionValue ? { actionValue } : {}),
+    isActive: true,
+    sortOrder: Math.max(0, Math.min(VALIDATION_LIMITS.SORT_ORDER_MAX, Math.round(input.sortOrder))),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(ref, payload);
+    return { id: ref.id, ...payload };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `cards/${cardId}/services/${ref.id}`);
+  }
+}
+
+export async function updateCardService(
+  cardId: string,
+  serviceId: string,
+  updates: Partial<{
+    title: string;
+    titleEn: string;
+    description: string;
+    descriptionEn: string;
+    price: string;
+    actionType: 'whatsapp' | 'link';
+    actionValue: string;
+    isActive: boolean;
+    sortOrder: number;
+  }>
+): Promise<void> {
+  const path = `cards/${cardId}/services/${serviceId}`;
+  const clean: Record<string, unknown> = {
+    updatedAt: serverTimestamp(),
+  };
+  if (updates.title !== undefined) {
+    clean.title = sanitizeStr(updates.title, VALIDATION_LIMITS.SERVICE_TITLE_MAX);
+  }
+  if (updates.titleEn !== undefined) {
+    clean.titleEn = sanitizeStr(updates.titleEn, VALIDATION_LIMITS.SERVICE_TITLE_MAX);
+  }
+  if (updates.description !== undefined) {
+    clean.description = sanitizeStr(updates.description, VALIDATION_LIMITS.SERVICE_DESC_MAX);
+  }
+  if (updates.descriptionEn !== undefined) {
+    clean.descriptionEn = sanitizeStr(updates.descriptionEn, VALIDATION_LIMITS.SERVICE_DESC_MAX);
+  }
+  if (updates.price !== undefined) {
+    clean.price = sanitizeStr(updates.price, VALIDATION_LIMITS.SERVICE_PRICE_MAX);
+  }
+  if (updates.actionType !== undefined) clean.actionType = updates.actionType;
+  if (updates.actionValue !== undefined) {
+    clean.actionValue = sanitizeStr(updates.actionValue, VALIDATION_LIMITS.LINK_VALUE_MAX);
+  }
+  if (updates.isActive !== undefined) clean.isActive = updates.isActive;
+  if (updates.sortOrder !== undefined) {
+    clean.sortOrder = Math.max(
+      0,
+      Math.min(VALIDATION_LIMITS.SORT_ORDER_MAX, Math.round(updates.sortOrder))
+    );
+  }
+
+  try {
+    await updateDoc(doc(db, 'cards', cardId, 'services', serviceId), clean);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteCardService(cardId: string, serviceId: string): Promise<void> {
+  const path = `cards/${cardId}/services/${serviceId}`;
+  try {
+    await deleteDoc(doc(db, 'cards', cardId, 'services', serviceId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function submitCardLead(
+  cardId: string,
+  cardOwnerId: string,
+  input: {
+    visitorName: string;
+    visitorPhone: string;
+    message: string;
+  }
+): Promise<void> {
+  const ref = doc(collection(db, 'cards', cardId, 'leads'));
+  const path = `cards/${cardId}/leads/${ref.id}`;
+  try {
+    await setDoc(ref, {
+      cardOwnerId,
+      visitorName: sanitizeStr(input.visitorName, VALIDATION_LIMITS.LEAD_NAME_MAX),
+      visitorPhone: sanitizeStr(input.visitorPhone, VALIDATION_LIMITS.LEAD_PHONE_MAX),
+      message: sanitizeStr(input.message, VALIDATION_LIMITS.LEAD_MSG_MAX),
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function fetchOwnerLeads(cardId: string): Promise<CardLead[]> {
+  const path = `cards/${cardId}/leads`;
+  try {
+    const q = query(
+      collection(db, 'cards', cardId, 'leads'),
+      orderBy('createdAt', 'desc'),
+      limit(50)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<CardLead, 'id'>),
+    }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function deleteCardLead(cardId: string, leadId: string): Promise<void> {
+  const path = `cards/${cardId}/leads/${leadId}`;
+  try {
+    await deleteDoc(doc(db, 'cards', cardId, 'leads', leadId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function fetchOwnerTeamMembers(cardId: string): Promise<CardTeamMember[]> {
+  const path = `cards/${cardId}/team`;
+  try {
+    const q = query(
+      collection(db, 'cards', cardId, 'team'),
+      orderBy('sortOrder', 'asc'),
+      limit(50)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<CardTeamMember, 'id'>),
+    }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function addCardTeamMember(
+  uid: string,
+  cardId: string,
+  input: {
+    name: string;
+    role?: string;
+    slugOrPhone?: string;
+    sortOrder: number;
+  }
+): Promise<CardTeamMember> {
+  const ref = doc(collection(db, 'cards', cardId, 'team'));
+  const role = sanitizeStr(input.role, VALIDATION_LIMITS.TEAM_ROLE_MAX);
+  const slugOrPhone = sanitizeStr(input.slugOrPhone, VALIDATION_LIMITS.TEAM_CONTACT_MAX);
+
+  const payload = {
+    ownerId: uid,
+    name: sanitizeStr(input.name, VALIDATION_LIMITS.TEAM_NAME_MAX),
+    ...(role ? { role } : {}),
+    ...(slugOrPhone ? { slugOrPhone } : {}),
+    isActive: true,
+    sortOrder: Math.max(0, Math.min(VALIDATION_LIMITS.SORT_ORDER_MAX, Math.round(input.sortOrder))),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(ref, payload);
+    return { id: ref.id, ...payload };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `cards/${cardId}/team/${ref.id}`);
+  }
+}
+
+export async function deleteCardTeamMember(cardId: string, memberId: string): Promise<void> {
+  const path = `cards/${cardId}/team/${memberId}`;
+  try {
+    await deleteDoc(doc(db, 'cards', cardId, 'team', memberId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function fetchOwnerReferrals(cardId: string): Promise<CardReferral[]> {
+  const path = `cards/${cardId}/referrals`;
+  try {
+    const q = query(
+      collection(db, 'cards', cardId, 'referrals'),
+      orderBy('createdAt', 'desc'),
+      limit(50)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<CardReferral, 'id'>),
+    }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
 

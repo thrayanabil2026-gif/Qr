@@ -11,7 +11,14 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
-import { BusinessCard, CardLink, LangCode, ThemeKey } from '../types/card';
+import {
+  BusinessCard,
+  CardLink,
+  CardServiceItem,
+  CardTeamMember,
+  LangCode,
+  ThemeKey,
+} from '../types/card';
 import {
   getEffectiveThemePalette,
   getSavedNightMode,
@@ -46,6 +53,14 @@ interface PublicCardViewProps {
   onRecordClick?: (linkId: string) => void;
   onLikeCard?: () => void;
   liked?: boolean;
+  catalogOverrides?: Record<string, boolean>;
+  services?: CardServiceItem[];
+  teamMembers?: CardTeamMember[];
+  onSubmitLead?: (payload: {
+    visitorName: string;
+    visitorPhone: string;
+    message: string;
+  }) => Promise<void>;
 }
 
 export const PublicCardView: React.FC<PublicCardViewProps> = ({
@@ -61,6 +76,10 @@ export const PublicCardView: React.FC<PublicCardViewProps> = ({
   onRecordClick,
   onLikeCard,
   liked = false,
+  catalogOverrides,
+  services = [],
+  teamMembers = [],
+  onSubmitLead,
 }) => {
   const [activeTheme, setActiveTheme] = useState<ThemeKey>(() => {
     return getSavedVisitorTheme(card.id) || card.defaultTheme || 'blue';
@@ -271,6 +290,11 @@ export const PublicCardView: React.FC<PublicCardViewProps> = ({
               shareCopied={shareCopied}
               onLikeCard={onLikeCard}
               liked={liked}
+              catalogOverrides={catalogOverrides}
+              services={services}
+              teamMembers={teamMembers}
+              onSubmitLead={onSubmitLead}
+              onNavigateSlug={onNavigateCard}
               onLinkClick={(link) => {
                 if (!isDemo) {
                   onRecordClick?.(link.id);

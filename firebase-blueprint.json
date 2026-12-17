@@ -151,6 +151,25 @@
           "type": "boolean",
           "description": "Marks the platform super admin personal card"
         },
+        "enabledProducts": {
+          "type": "array",
+          "description": "List of enabled platform addon product IDs on this card"
+        },
+        "referredBy": {
+          "type": "string",
+          "description": "Optional handle of the inviting card",
+          "maxLength": 40
+        },
+        "companyName": {
+          "type": "string",
+          "description": "Optional company or team title for Team Cards product",
+          "maxLength": 120
+        },
+        "workHours": {
+          "type": "string",
+          "description": "Optional business hours schedule text",
+          "maxLength": 240
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -338,6 +357,184 @@
         }
       },
       "required": ["uid", "createdAt"]
+    },
+    "CatalogProductSetting": {
+      "title": "CatalogProductSetting",
+      "description": "Admin toggle controlling whether a platform addon product is visible to members.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Product identifier",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "isEnabledForMembers": {
+          "type": "boolean",
+          "description": "Whether members can see and enable this product"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp"
+        }
+      },
+      "required": ["id", "isEnabledForMembers", "updatedAt"]
+    },
+    "CardService": {
+      "title": "CardService",
+      "description": "Service or product showcase item displayed on a member card.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "titleEn": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "descriptionEn": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "price": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "actionType": {
+          "type": "string",
+          "enum": ["whatsapp", "link"]
+        },
+        "actionValue": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "sortOrder": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "title", "actionType", "isActive", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "CardLead": {
+      "title": "CardLead",
+      "description": "Visitor inquiry submitted through the lead capture addon.",
+      "type": "object",
+      "properties": {
+        "cardOwnerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "visitorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "visitorPhone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["cardOwnerId", "visitorName", "visitorPhone", "message", "createdAt"]
+    },
+    "CardTeamMember": {
+      "title": "CardTeamMember",
+      "description": "Team or organization member listed on a BusinessCard.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "role": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "slugOrPhone": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "sortOrder": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "isActive", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "CardReferral": {
+      "title": "CardReferral",
+      "description": "Recorded invite referral earned when a visitor launches a card from an invite link.",
+      "type": "object",
+      "properties": {
+        "inviterCardId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "referredSlug": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40,
+          "pattern": "^[a-z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["inviterCardId", "referredSlug", "createdAt"]
     }
   },
   "firestore": {
@@ -352,6 +549,26 @@
     "/cards/{cardId}/links/{linkId}": {
       "schema": { "$ref": "#/entities/CardLink" },
       "description": "Subcollection of unlimited contact/social links belonging to a BusinessCard."
+    },
+    "/cards/{cardId}/services/{serviceId}": {
+      "schema": { "$ref": "#/entities/CardService" },
+      "description": "Subcollection of services and products showcased on a BusinessCard."
+    },
+    "/cards/{cardId}/leads/{leadId}": {
+      "schema": { "$ref": "#/entities/CardLead" },
+      "description": "Subcollection of visitor contact inquiries visible only to the card owner and admin."
+    },
+    "/cards/{cardId}/team/{memberId}": {
+      "schema": { "$ref": "#/entities/CardTeamMember" },
+      "description": "Subcollection of team members listed on a BusinessCard."
+    },
+    "/cards/{cardId}/referrals/{referredCardId}": {
+      "schema": { "$ref": "#/entities/CardReferral" },
+      "description": "Subcollection of verified referral records for the inviter card."
+    },
+    "/catalogProducts/{productId}": {
+      "schema": { "$ref": "#/entities/CatalogProductSetting" },
+      "description": "Global Admin visibility settings for platform products/services."
     },
     "/slugs/{slug}": {
       "schema": { "$ref": "#/entities/SlugMapping" },

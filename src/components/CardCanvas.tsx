@@ -1,23 +1,38 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Building2,
   Check,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Copy,
   ExternalLink,
   Eye,
   Heart,
   Maximize2,
+  MessageSquare,
   Moon,
   QrCode,
   Share2,
+  ShoppingBag,
   Sun,
   UserPlus,
+  Users,
   X,
 } from 'lucide-react';
-import { BusinessCard, CardLink, LangCode, LinkType, ThemeKey } from '../types/card';
+import {
+  BusinessCard,
+  CardLink,
+  CardServiceItem,
+  CardTeamMember,
+  LangCode,
+  LinkType,
+  ThemeKey,
+  VALIDATION_LIMITS,
+} from '../types/card';
 import { CARD_THEMES, getEffectiveThemePalette, THEME_LIST } from '../lib/themes';
 import { CHANNEL_META, UI_TEXT } from '../lib/i18n';
+import { isCardProductActive } from '../lib/catalogProducts';
 import {
   buildActionHref,
   generateVCardAndDownload,
@@ -44,6 +59,15 @@ interface CardCanvasProps {
   onShare?: () => void;
   shareCopied?: boolean;
   isPreview?: boolean;
+  catalogOverrides?: Record<string, boolean>;
+  services?: CardServiceItem[];
+  teamMembers?: CardTeamMember[];
+  onSubmitLead?: (payload: {
+    visitorName: string;
+    visitorPhone: string;
+    message: string;
+  }) => Promise<void>;
+  onNavigateSlug?: (slug: string) => void;
 }
 
 interface GroupedEntry {
@@ -67,6 +91,11 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
   onShare,
   shareCopied = false,
   isPreview = false,
+  catalogOverrides,
+  services = [],
+  teamMembers = [],
+  onSubmitLead,
+  onNavigateSlug,
 }) => {
   const [imgError, setImgError] = useState(false);
   const [cardImgError, setCardImgError] = useState(false);
@@ -74,6 +103,13 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
   const [openGroup, setOpenGroup] = useState<GroupedEntry | null>(null);
   const [copiedItemId, setCopiedItemId] = useState<string | null>(null);
   const [colorMenuOpen, setColorMenuOpen] = useState(false);
+  const [leadModalOpen, setLeadModalOpen] = useState(false);
+  const [leadName, setLeadName] = useState('');
+  const [leadPhone, setLeadPhone] = useState('');
+  const [leadMsg, setLeadMsg] = useState('');
+  const [leadBusy, setLeadBusy] = useState(false);
+  const [leadSent, setLeadSent] = useState(false);
+  const [leadError, setLeadError] = useState('');
   const colorPickerRef = useRef<HTMLDivElement>(null);
 
   const isAdminCard = isAdminFeaturedCard(card);
@@ -294,6 +330,83 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
     lang === 'en' && item.descriptionEn?.trim()
       ? item.descriptionEn
       : item.description;
+
+  const activeServices = useMemo(
+    () => services.filter((s) => s.isActive),
+    [services]
+  );
+  const activeTeam = useMemo(
+    () => teamMembers.filter((m) => m.isActive),
+    [teamMembers]
+  );
+
+  const showHours =
+    isCardProductActive(card.enabledProducts, 'business_hours', catalogOverrides) &&
+    Boolean(card.workHours?.trim());
+  const showServices =
+    isCardProductActive(card.enabledProducts, 'services_storefront', catalogOverrides) &&
+    activeServices.length > 0;
+  const showTeam =
+    isCardProductActive(card.enabledProducts, 'team_cards', catalogOverrides) &&
+    (Boolean(card.companyName?.trim()) || activeTeam.length > 0);
+  const showLeadCapture = isCardProductActive(
+    card.enabledProducts,
+    'lead_capture',
+    catalogOverrides
+  );
+
+  const defaultWhatsappNumber = useMemo(() => {
+    const wa = sortedActiveLinks.find((l) => l.type === 'whatsapp');
+    if (wa) return wa.value;
+    const ph = sortedActiveLinks.find((l) => l.type === 'phone');
+    return ph ? ph.value : '';
+  }, [sortedActiveLinks]);
+
+  const buildServiceOrderHref = (svc: CardServiceItem): string => {
+    const svcTitle = lang === 'en' && svc.titleEn?.trim() ? svc.titleEn : svc.title;
+    if (svc.actionType === 'link' && svc.actionValue?.trim()) {
+      return buildActionHref('website', svc.actionValue);
+    }
+    const rawTarget = (svc.actionValue || defaultWhatsappNumber || '').trim();
+    if (!rawTarget) return '#';
+    if (/^https?:\/\//i.test(rawTarget)) return rawTarget;
+    const digits = rawTarget.replace(/[^\d]/g, '');
+    if (!digits) return '#';
+    const text =
+      lang === 'ar'
+        ? `مرحباً، أود الاستفسار / طلب: ${svcTitle}`
+        : `Hello, I would like to order: ${svcTitle}`;
+    return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+  };
+
+  const handleLeadFormSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!leadName.trim() || !leadPhone.trim() || !leadMsg.trim()) return;
+    if (isPreview || !onSubmitLead) {
+      setLeadSent(true);
+      setLeadName('');
+      setLeadPhone('');
+      setLeadMsg('');
+      return;
+    }
+    setLeadBusy(true);
+    setLeadError('');
+    try {
+      await onSubmitLead({
+        visitorName: leadName.trim(),
+        visitorPhone: leadPhone.trim(),
+        message: leadMsg.trim(),
+      });
+      setLeadSent(true);
+      setLeadName('');
+      setLeadPhone('');
+      setLeadMsg('');
+    } catch {
+      setLeadError(lang === 'ar' ? 'تعذر إرسال الرسالة، حاول مرة أخرى.' : 'Failed to send message.');
+    } finally {
+      setLeadBusy(false);
+    }
+  };
 
   return (
     <>
@@ -728,6 +841,211 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
             })}
           </div>
 
+          {/* Active Add-on Product: Business Hours */}
+          {showHours && (
+            <div
+              className={`mt-5 p-3.5 rounded-2xl border flex items-start gap-3 ${
+                theme.isDark
+                  ? 'border-zinc-800 bg-zinc-950/60'
+                  : 'border-slate-200/80 bg-slate-50/80'
+              }`}
+            >
+              <span
+                className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${theme.linkIconWrapClass}`}
+              >
+                <Clock className="w-4 h-4" />
+              </span>
+              <div className="min-w-0 flex-1 text-start">
+                <div className={`text-xs font-bold ${theme.titleTextClass}`}>
+                  {t.workHoursLabel}
+                </div>
+                <div className={`text-xs leading-relaxed mt-0.5 whitespace-pre-line ${theme.mutedTextClass}`}>
+                  {card.workHours}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Active Add-on Product: Services & Products Storefront */}
+          {showServices && (
+            <div className="mt-6 space-y-2.5 text-start">
+              <div className="flex items-center gap-2 px-1">
+                <ShoppingBag className={`w-4 h-4 ${theme.accentTextClass}`} />
+                <h2 className={`text-sm font-bold ${theme.titleTextClass}`}>
+                  {t.servicesSectionTitle}
+                </h2>
+              </div>
+              <div className="space-y-2.5">
+                {activeServices.map((svc) => {
+                  const svcTitle =
+                    lang === 'en' && svc.titleEn?.trim() ? svc.titleEn : svc.title;
+                  const svcDesc =
+                    lang === 'en' && svc.descriptionEn?.trim()
+                      ? svc.descriptionEn
+                      : svc.description;
+                  const orderHref = buildServiceOrderHref(svc);
+                  const hasOrderHref = orderHref !== '#';
+
+                  return (
+                    <div
+                      key={svc.id}
+                      className={`p-3.5 rounded-2xl border transition-colors ${
+                        theme.isDark
+                          ? 'border-zinc-800 bg-zinc-950/50'
+                          : 'border-slate-200 bg-slate-50/70'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <div className={`text-sm font-bold ${theme.titleTextClass}`}>
+                            {svcTitle}
+                          </div>
+                          {svcDesc && (
+                            <p className={`text-xs mt-1 leading-relaxed ${theme.mutedTextClass}`}>
+                              {svcDesc}
+                            </p>
+                          )}
+                        </div>
+                        {svc.price && (
+                          <span
+                            className={`text-xs font-bold tabular-nums shrink-0 ${theme.accentTextClass}`}
+                          >
+                            {svc.price}
+                          </span>
+                        )}
+                      </div>
+                      {hasOrderHref && (
+                        <a
+                          href={isPreview ? undefined : orderHref}
+                          target={isPreview ? undefined : '_blank'}
+                          rel={isPreview ? undefined : 'noopener noreferrer'}
+                          onClick={(e) => {
+                            if (isPreview) e.preventDefault();
+                          }}
+                          className={`mt-3 min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${theme.primaryBtnClass}`}
+                        >
+                          <span>{t.orderNowBtn}</span>
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Active Add-on Product: Team & Company Directory */}
+          {showTeam && (
+            <div className="mt-6 space-y-2.5 text-start">
+              <div className="flex items-center gap-2 px-1">
+                <Users className={`w-4 h-4 ${theme.accentTextClass}`} />
+                <h2 className={`text-sm font-bold ${theme.titleTextClass}`}>
+                  {card.companyName?.trim() || t.teamSectionTitle}
+                </h2>
+              </div>
+              {card.companyName?.trim() && activeTeam.length === 0 && (
+                <div
+                  className={`p-3.5 rounded-2xl border flex items-center gap-3 ${
+                    theme.isDark
+                      ? 'border-zinc-800 bg-zinc-950/50'
+                      : 'border-slate-200 bg-slate-50/70'
+                  }`}
+                >
+                  <Building2 className={`w-4 h-4 shrink-0 ${theme.accentTextClass}`} />
+                  <span className={`text-xs font-semibold ${theme.titleTextClass}`}>
+                    {card.companyName}
+                  </span>
+                </div>
+              )}
+              {activeTeam.length > 0 && (
+                <div className="space-y-2">
+                  {activeTeam.map((member) => {
+                    const contact = (member.slugOrPhone || '').trim();
+                    const isPhone = /^[+\d][\d\s-]{5,}$/.test(contact);
+                    const href = contact
+                      ? isPhone
+                        ? `tel:${contact.replace(/[^\d+]/g, '')}`
+                        : `/${contact.replace(/^\/+/, '')}`
+                      : '';
+
+                    if (!href) {
+                      return (
+                        <div
+                          key={member.id}
+                          className={`p-3 rounded-2xl border flex items-center justify-between gap-2 ${
+                            theme.isDark
+                              ? 'border-zinc-800 bg-zinc-950/50'
+                              : 'border-slate-200 bg-slate-50/70'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className={`text-sm font-bold truncate ${theme.titleTextClass}`}>
+                              {member.name}
+                            </div>
+                            {member.role && (
+                              <div className={`text-xs truncate ${theme.mutedTextClass}`}>
+                                {member.role}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <a
+                        key={member.id}
+                        href={isPreview ? undefined : href}
+                        onClick={(e) => {
+                          if (isPreview) {
+                            e.preventDefault();
+                            return;
+                          }
+                          if (!isPhone && onNavigateSlug) {
+                            e.preventDefault();
+                            onNavigateSlug(contact.replace(/^\/+/, ''));
+                          }
+                        }}
+                        className={`flex items-center justify-between gap-3 p-3 rounded-2xl transition-colors cursor-pointer ${theme.linkRowClass}`}
+                      >
+                        <div className="min-w-0">
+                          <div className="text-sm font-bold truncate">{member.name}</div>
+                          {member.role && (
+                            <div className={`text-xs truncate ${theme.mutedTextClass}`}>
+                              {member.role}
+                            </div>
+                          )}
+                        </div>
+                        <span className={`text-xs font-mono-tabular shrink-0 ${theme.accentTextClass}`} dir="ltr">
+                          {isPhone ? contact : `/${contact.replace(/^\/+/, '')}`}
+                        </span>
+                      </a>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Active Add-on Product: Lead Capture Button */}
+          {showLeadCapture && (
+            <div className="mt-5">
+              <button
+                type="button"
+                onClick={() => {
+                  setLeadSent(false);
+                  setLeadError('');
+                  setLeadModalOpen(true);
+                }}
+                className={`w-full min-h-[46px] px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer ${theme.secondaryBtnClass}`}
+              >
+                <MessageSquare className="w-4 h-4 shrink-0" />
+                <span>{t.leadCaptureBtn}</span>
+              </button>
+            </div>
+          )}
+
           {/* Bottom Live Stats Bar: Online Now, Likes (Heart), Views (Eye) */}
           <div
             className={`mt-7 pt-4 border-t grid grid-cols-3 gap-2 text-center ${theme.dividerClass}`}
@@ -1055,6 +1373,127 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
                 );
               })}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Visitor Lead Capture Modal */}
+      {leadModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-sm sm:p-4"
+          onClick={() => setLeadModalOpen(false)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl border p-5 sm:p-6 shadow-xl ${
+              theme.isDark
+                ? 'bg-zinc-900 border-zinc-800'
+                : 'bg-white border-slate-200'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-3 mb-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span
+                  className="w-9 h-9 rounded-xl flex items-center justify-center text-white shrink-0"
+                  style={{ backgroundColor: theme.swatchHex }}
+                >
+                  <MessageSquare className="w-4 h-4" />
+                </span>
+                <h3 className={`text-base font-bold truncate ${theme.titleTextClass}`}>
+                  {t.leadFormTitle}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLeadModalOpen(false)}
+                aria-label={t.close}
+                className={`min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl cursor-pointer ${
+                  theme.isDark
+                    ? 'text-zinc-400 hover:bg-zinc-800'
+                    : 'text-slate-500 hover:bg-slate-100'
+                }`}
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <p className={`text-xs mb-4 ${theme.mutedTextClass}`}>{t.leadFormSubtitle}</p>
+
+            {leadSent ? (
+              <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
+                <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>{t.leadSentSuccess}</span>
+              </div>
+            ) : (
+              <form onSubmit={handleLeadFormSubmit} className="space-y-3 text-start">
+                {leadError && (
+                  <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
+                    {leadError}
+                  </div>
+                )}
+                <div>
+                  <label className={`block text-xs font-semibold mb-1 ${theme.titleTextClass}`}>
+                    {t.visitorNameLabel}
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={leadName}
+                    onChange={(e) => setLeadName(e.target.value)}
+                    maxLength={VALIDATION_LIMITS.LEAD_NAME_MAX}
+                    className={`w-full px-3.5 py-2.5 rounded-xl border text-sm outline-none ${
+                      theme.isDark
+                        ? 'bg-zinc-950 border-zinc-700 text-zinc-100'
+                        : 'bg-white border-slate-300 text-slate-900'
+                    }`}
+                  />
+                </div>
+                <div>
+                  <label className={`block text-xs font-semibold mb-1 ${theme.titleTextClass}`}>
+                    {t.visitorPhoneLabel}
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={leadPhone}
+                    onChange={(e) => setLeadPhone(e.target.value)}
+                    maxLength={VALIDATION_LIMITS.LEAD_PHONE_MAX}
+                    dir="ltr"
+                    className={`w-full px-3.5 py-2.5 rounded-xl border text-sm font-mono-tabular outline-none ${
+                      theme.isDark
+                        ? 'bg-zinc-950 border-zinc-700 text-zinc-100'
+                        : 'bg-white border-slate-300 text-slate-900'
+                    }`}
+                  />
+                </div>
+                <div>
+                  <label className={`block text-xs font-semibold mb-1 ${theme.titleTextClass}`}>
+                    {t.visitorMessageLabel}
+                  </label>
+                  <textarea
+                    rows={3}
+                    required
+                    value={leadMsg}
+                    onChange={(e) => setLeadMsg(e.target.value)}
+                    maxLength={VALIDATION_LIMITS.LEAD_MSG_MAX}
+                    className={`w-full px-3.5 py-2.5 rounded-xl border text-sm outline-none resize-none ${
+                      theme.isDark
+                        ? 'bg-zinc-950 border-zinc-700 text-zinc-100'
+                        : 'bg-white border-slate-300 text-slate-900'
+                    }`}
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={leadBusy}
+                  className={`w-full min-h-[44px] px-4 py-2.5 rounded-xl text-sm font-bold cursor-pointer disabled:opacity-60 ${theme.primaryBtnClass}`}
+                >
+                  {leadBusy ? t.saving : t.sendLeadBtn}
+                </button>
+              </form>
+            )}
           </div>
         </div>
       )}

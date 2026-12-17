@@ -8,6 +8,15 @@ export type PinPosition = 'none' | 'top' | 'bottom';
 
 export type VerificationStatus = 'none' | 'pending' | 'approved' | 'suspended';
 
+export type CatalogProductId =
+  | 'services_storefront'
+  | 'qr_wallpaper_nfc'
+  | 'referral_rewards'
+  | 'team_cards'
+  | 'lead_capture'
+  | 'business_hours'
+  | 'gold_verification';
+
 export type LinkType =
   | 'phone'
   | 'whatsapp'
@@ -63,8 +72,62 @@ export interface BusinessCard {
   verificationStatus?: VerificationStatus;
   verificationRequestedAt?: unknown;
   isAdminCard?: boolean;
+  enabledProducts?: CatalogProductId[];
+  referredBy?: string;
+  companyName?: string;
+  workHours?: string;
   createdAt?: unknown;
   updatedAt?: unknown;
+}
+
+export interface CatalogProductSetting {
+  id: CatalogProductId;
+  isEnabledForMembers: boolean;
+  updatedAt?: unknown;
+}
+
+export interface CardServiceItem {
+  id: string;
+  ownerId: string;
+  title: string;
+  titleEn?: string;
+  description?: string;
+  descriptionEn?: string;
+  price?: string;
+  actionType: 'whatsapp' | 'link';
+  actionValue?: string;
+  isActive: boolean;
+  sortOrder: number;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface CardLead {
+  id: string;
+  cardOwnerId: string;
+  visitorName: string;
+  visitorPhone: string;
+  message: string;
+  createdAt?: unknown;
+}
+
+export interface CardTeamMember {
+  id: string;
+  ownerId: string;
+  name: string;
+  role?: string;
+  slugOrPhone?: string;
+  isActive: boolean;
+  sortOrder: number;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface CardReferral {
+  id: string;
+  inviterCardId: string;
+  referredSlug: string;
+  createdAt?: unknown;
 }
 
 export interface CardLink {
@@ -110,4 +173,15 @@ export const VALIDATION_LIMITS = {
   LINK_VALUE_MAX: 500,
   LINK_ICON_MAX: 40,
   SORT_ORDER_MAX: 1000,
+  COMPANY_NAME_MAX: 120,
+  WORK_HOURS_MAX: 240,
+  SERVICE_TITLE_MAX: 100,
+  SERVICE_DESC_MAX: 240,
+  SERVICE_PRICE_MAX: 40,
+  LEAD_NAME_MAX: 80,
+  LEAD_PHONE_MAX: 40,
+  LEAD_MSG_MAX: 400,
+  TEAM_NAME_MAX: 80,
+  TEAM_ROLE_MAX: 80,
+  TEAM_CONTACT_MAX: 80,
 } as const;

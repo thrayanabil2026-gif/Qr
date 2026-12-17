@@ -2,11 +2,13 @@ import React, { Suspense, useEffect, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { auth } from './lib/firebase';
 import {
+  fetchCatalogProductOverrides,
   fetchPublicCardById,
   fetchPublicCardBySlug,
   recordCardLike,
   recordCardView,
   recordLinkClick,
+  submitCardLead,
 } from './lib/cardService';
 import {
   getDefaultShowcaseData,
@@ -15,7 +17,13 @@ import {
   normalizeSlug,
 } from './lib/cardUtils';
 import { UI_TEXT } from './lib/i18n';
-import { BusinessCard, CardLink, LangCode } from './types/card';
+import {
+  BusinessCard,
+  CardLink,
+  CardServiceItem,
+  CardTeamMember,
+  LangCode,
+} from './types/card';
 import { PublicCardView } from './components/PublicCardView';
 
 const DashboardView = React.lazy(() =>
@@ -44,6 +52,8 @@ function purgeLegacyCardCache(): void {
 interface CachedCardPayload {
   card: BusinessCard;
   links: CardLink[];
+  services?: CardServiceItem[];
+  team?: CardTeamMember[];
   cachedAt: number;
 }
 
@@ -70,13 +80,21 @@ function readCardCache(route: RouteState): CachedCardPayload | null {
   return null;
 }
 
-function writeCardCache(route: RouteState, card: BusinessCard, links: CardLink[]): void {
+function writeCardCache(
+  route: RouteState,
+  card: BusinessCard,
+  links: CardLink[],
+  services: CardServiceItem[] = [],
+  team: CardTeamMember[] = []
+): void {
   const key = getCacheKey(route);
   if (!key) return;
   try {
     const payload: CachedCardPayload = {
       card,
       links,
+      services,
+      team,
       cachedAt: Date.now(),
     };
     const serialized = JSON.stringify(payload);
@@ -161,6 +179,9 @@ export default function App() {
   const [loadingCard, setLoadingCard] = useState(true);
   const [publicCard, setPublicCard] = useState<BusinessCard | null>(null);
   const [publicLinks, setPublicLinks] = useState<CardLink[]>([]);
+  const [publicServices, setPublicServices] = useState<CardServiceItem[]>([]);
+  const [publicTeam, setPublicTeam] = useState<CardTeamMember[]>([]);
+  const [catalogOverrides, setCatalogOverrides] = useState<Record<string, boolean>>({});
   const [isDemo, setIsDemo] = useState(false);
   const [notFound, setNotFound] = useState(false);
   const [likedCards, setLikedCards] = useState<Record<string, boolean>>({});
@@ -226,9 +247,16 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // Purge any old v1 cache once on startup
+  // Purge any old v1 cache and fetch global product visibility overrides once
   useEffect(() => {
     purgeLegacyCardCache();
+    let cancelled = false;
+    void fetchCatalogProductOverrides().then((map) => {
+      if (!cancelled) setCatalogOverrides(map);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Load Public Card for Home / Slug / Permanent CardId with instant v2 cache
@@ -241,6 +269,8 @@ export default function App() {
     if (cached) {
       setPublicCard(cached.card);
       setPublicLinks(cached.links);
+      setPublicServices(cached.services ?? []);
+      setPublicTeam(cached.team ?? []);
       setIsDemo(false);
       setNotFound(false);
       setLoadingCard(false);
@@ -258,8 +288,10 @@ export default function App() {
           if (res) {
             setPublicCard(res.card);
             setPublicLinks(res.links);
+            setPublicServices(res.services);
+            setPublicTeam(res.team);
             setIsDemo(false);
-            writeCardCache(route, res.card, res.links);
+            writeCardCache(route, res.card, res.links, res.services, res.team);
             void recordCardView(res.card.id);
           } else if (!cached) {
             setPublicCard(null);
@@ -274,13 +306,17 @@ export default function App() {
           if (res) {
             setPublicCard(res.card);
             setPublicLinks(res.links);
+            setPublicServices(res.services);
+            setPublicTeam(res.team);
             setIsDemo(false);
-            writeCardCache(route, res.card, res.links);
+            writeCardCache(route, res.card, res.links, res.services, res.team);
             void recordCardView(res.card.id);
           } else if (route.slug === 'nabil') {
             const showcase = getDefaultShowcaseData();
             setPublicCard(showcase.card);
             setPublicLinks(showcase.links);
+            setPublicServices([]);
+            setPublicTeam([]);
             setIsDemo(true);
           } else if (!cached) {
             setPublicCard(null);
@@ -295,13 +331,17 @@ export default function App() {
         if (res) {
           setPublicCard(res.card);
           setPublicLinks(res.links);
+          setPublicServices(res.services);
+          setPublicTeam(res.team);
           setIsDemo(false);
-          writeCardCache(route, res.card, res.links);
+          writeCardCache(route, res.card, res.links, res.services, res.team);
           void recordCardView(res.card.id);
         } else if (!cached) {
           const showcase = getDefaultShowcaseData();
           setPublicCard(showcase.card);
           setPublicLinks(showcase.links);
+          setPublicServices([]);
+          setPublicTeam([]);
           setIsDemo(true);
         }
       } catch {
@@ -309,6 +349,8 @@ export default function App() {
           const showcase = getDefaultShowcaseData();
           setPublicCard(showcase.card);
           setPublicLinks(showcase.links);
+          setPublicServices([]);
+          setPublicTeam([]);
           setIsDemo(true);
         }
       } finally {
@@ -412,6 +454,14 @@ export default function App() {
       }
       isSignedIn={Boolean(user)}
       isDemo={isDemo}
+      catalogOverrides={catalogOverrides}
+      services={publicServices}
+      teamMembers={publicTeam}
+      onSubmitLead={
+        isDemo
+          ? undefined
+          : (payload) => submitCardLead(publicCard.id, publicCard.ownerId, payload)
+      }
       liked={Boolean(likedCards[publicCard.id] || hasLikedCard(publicCard.id))}
       onLikeCard={() => {
         if (!isDemo && publicCard && !hasLikedCard(publicCard.id)) {
@@ -423,7 +473,7 @@ export default function App() {
             likesCount: (publicCard.likesCount ?? 0) + 1,
           };
           setPublicCard(updatedCard);
-          writeCardCache(route, updatedCard, publicLinks);
+          writeCardCache(route, updatedCard, publicLinks, publicServices, publicTeam);
         }
       }}
       onRecordClick={(linkId) => {

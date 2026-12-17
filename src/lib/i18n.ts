@@ -354,6 +354,61 @@ export const UI_TEXT: Record<
     memberSinceLabel: string;
     daysUnit: string;
     adminPendingVerification: string;
+    tabProducts: string;
+    freeBadge: string;
+    enableProductBtn: string;
+    enabledOnCardBadge: string;
+    disableProductBtn: string;
+    productsCatalogTitle: string;
+    productsCatalogDesc: string;
+    activeWorkspacesTitle: string;
+    noProductsEnabledHint: string;
+    servicesSectionTitle: string;
+    addServiceBtn: string;
+    serviceTitleLabel: string;
+    serviceTitleEnLabel: string;
+    serviceDescLabel: string;
+    serviceDescEnLabel: string;
+    servicePriceLabel: string;
+    serviceActionTypeLabel: string;
+    serviceActionWhatsapp: string;
+    serviceActionLink: string;
+    serviceActionValueLabel: string;
+    noServicesYet: string;
+    orderNowBtn: string;
+    leadCaptureBtn: string;
+    leadFormTitle: string;
+    leadFormSubtitle: string;
+    visitorNameLabel: string;
+    visitorPhoneLabel: string;
+    visitorMessageLabel: string;
+    sendLeadBtn: string;
+    leadSentSuccess: string;
+    leadsInboxTitle: string;
+    noLeadsYet: string;
+    replyWhatsAppBtn: string;
+    teamSectionTitle: string;
+    companyNameLabel: string;
+    companyNamePlaceholder: string;
+    addTeamMemberBtn: string;
+    teamNameLabel: string;
+    teamRoleLabel: string;
+    teamContactLabel: string;
+    noTeamYet: string;
+    workHoursLabel: string;
+    workHoursPlaceholder: string;
+    generateWallpaperBtn: string;
+    downloadWallpaperBtn: string;
+    copyNfcLinkBtn: string;
+    nfcGuideText: string;
+    referralsCountLabel: string;
+    referralTargetLabel: string;
+    referralLinkLabel: string;
+    noReferralsYet: string;
+    adminProductsTitle: string;
+    adminProductsSubtitle: string;
+    adminProductVisible: string;
+    adminProductHidden: string;
   }
 > = {
   ar: {
@@ -503,6 +558,64 @@ export const UI_TEXT: Record<
     memberSinceLabel: 'مدة العضوية',
     daysUnit: 'يوم',
     adminPendingVerification: 'طلبات التوثيق',
+    tabProducts: 'الخدمات والمنتجات',
+    freeBadge: 'مجاني حالياً',
+    enableProductBtn: 'إضافة وتفعيل على بطاقتي',
+    enabledOnCardBadge: 'مفعّل على بطاقتك',
+    disableProductBtn: 'إلغاء التفعيل',
+    productsCatalogTitle: 'قسم الخدمات والمنتجات',
+    productsCatalogDesc:
+      'أضف المنتجات والأدوات الإضافية إلى لوحة تحكمك وبطاقتك الرئيسية مجاناً في الوقت الحالي.',
+    activeWorkspacesTitle: 'إدارة المنتجات المفعّلة على بطاقتك',
+    noProductsEnabledHint:
+      'فعّل أي منتج من القائمة أعلاه لإعداده هنا وإظهاره مباشرة على صفحتك الرئيسية.',
+    servicesSectionTitle: 'الخدمات والمنتجات',
+    addServiceBtn: 'إضافة خدمة / منتج',
+    serviceTitleLabel: 'اسم الخدمة أو المنتج',
+    serviceTitleEnLabel: 'الاسم بالإنجليزية (اختياري)',
+    serviceDescLabel: 'وصف مختصر (اختياري)',
+    serviceDescEnLabel: 'الوصف بالإنجليزية (اختياري)',
+    servicePriceLabel: 'السعر (اختياري)',
+    serviceActionTypeLabel: 'طريقة الطلب',
+    serviceActionWhatsapp: 'طلب مباشر عبر واتساب',
+    serviceActionLink: 'رابط طلب أو دفع خارجي',
+    serviceActionValueLabel: 'رقم واتساب أو رابط الطلب (اتركه فارغاً لاستخدام واتساب البطاقة)',
+    noServicesYet: 'لم تضف أي خدمات أو منتجات بعد.',
+    orderNowBtn: 'اطلب الآن',
+    leadCaptureBtn: 'أرسل لي رسالة / اترك بياناتك',
+    leadFormTitle: 'أرسل رسالة أو اطلب تواصلاً',
+    leadFormSubtitle: 'اترك بياناتك وسيصلك الرد مباشرة من صاحب البطاقة.',
+    visitorNameLabel: 'الاسم',
+    visitorPhoneLabel: 'رقم الهاتف أو واتساب',
+    visitorMessageLabel: 'رسالتك أو استفسارك',
+    sendLeadBtn: 'إرسال البيانات',
+    leadSentSuccess: 'تم إرسال رسالتك بنجاح! سيتواصل معك صاحب البطاقة قريباً.',
+    leadsInboxTitle: 'صندوق طلبات ورسائل الزوار',
+    noLeadsYet: 'لا توجد رسائل من الزوار حتى الآن.',
+    replyWhatsAppBtn: 'رد عبر واتساب',
+    teamSectionTitle: 'فريق العمل والشركة',
+    companyNameLabel: 'اسم الشركة أو الجهة',
+    companyNamePlaceholder: 'مثال: مجموعة زادتو للاستشارات',
+    addTeamMemberBtn: 'إضافة عضو للفريق',
+    teamNameLabel: 'اسم العضو',
+    teamRoleLabel: 'المسمى الوظيفي',
+    teamContactLabel: 'معرّف بطاقته (slug) أو رقم هاتفه',
+    noTeamYet: 'لم تتم إضافة أعضاء فريق بعد.',
+    workHoursLabel: 'ساعات العمل وحالة التوافر',
+    workHoursPlaceholder: 'مثال: الأحد - الخميس | 9:00 صباحاً - 6:00 مساءً',
+    generateWallpaperBtn: 'إنشاء خلفية شاشة القفل',
+    downloadWallpaperBtn: 'تحميل خلفية QR (PNG)',
+    copyNfcLinkBtn: 'نسخ رابط NFC الدائم',
+    nfcGuideText:
+      'استخدم هذا الرابط الثابت للكتابة على أي بطاقة أو ملصق NFC بدون الحاجة لتعديله مستقبلاً.',
+    referralsCountLabel: 'الدعوات المسجلة',
+    referralTargetLabel: 'الهدف التالي للمكافأة',
+    referralLinkLabel: 'رابط الدعوة الخاص بك',
+    noReferralsYet: 'لم يسجل أحد عبر رابط دعوتك بعد — شارك بطاقتك للبدء.',
+    adminProductsTitle: 'التحكم في ظهور المنتجات للأعضاء',
+    adminProductsSubtitle: 'يمكنك تفعيل أو إخفاء كل منتج من قسم الخدمات والمنتجات لدى جميع الأعضاء.',
+    adminProductVisible: 'ظاهر للأعضاء',
+    adminProductHidden: 'مخفي عن الأعضاء',
   },
   en: {
     brand: 'QR.Zadtoo',
@@ -651,5 +764,63 @@ export const UI_TEXT: Record<
     memberSinceLabel: 'Member for',
     daysUnit: 'days',
     adminPendingVerification: 'Verification Requests',
+    tabProducts: 'Services & Products',
+    freeBadge: 'Free Now',
+    enableProductBtn: 'Add & Activate on Card',
+    enabledOnCardBadge: 'Active on Your Card',
+    disableProductBtn: 'Deactivate',
+    productsCatalogTitle: 'Services & Products Catalog',
+    productsCatalogDesc:
+      'Activate add-on products on your dashboard workspace and main public card — all currently free.',
+    activeWorkspacesTitle: 'Configure Your Active Products',
+    noProductsEnabledHint:
+      'Activate any product above to configure it here and display it on your main card.',
+    servicesSectionTitle: 'Services & Products',
+    addServiceBtn: 'Add Service / Product',
+    serviceTitleLabel: 'Service or Product Name',
+    serviceTitleEnLabel: 'English Name (Optional)',
+    serviceDescLabel: 'Short Description (Optional)',
+    serviceDescEnLabel: 'English Description (Optional)',
+    servicePriceLabel: 'Price (Optional)',
+    serviceActionTypeLabel: 'Order Method',
+    serviceActionWhatsapp: 'Direct WhatsApp Order',
+    serviceActionLink: 'External Order / Checkout Link',
+    serviceActionValueLabel: 'WhatsApp number or URL (leave blank to use card WhatsApp)',
+    noServicesYet: 'No services or products added yet.',
+    orderNowBtn: 'Order Now',
+    leadCaptureBtn: 'Send Message / Leave Contact',
+    leadFormTitle: 'Leave Your Contact Details',
+    leadFormSubtitle: 'Send a quick inquiry directly to the card owner.',
+    visitorNameLabel: 'Your Name',
+    visitorPhoneLabel: 'Phone or WhatsApp Number',
+    visitorMessageLabel: 'Your Message',
+    sendLeadBtn: 'Send Inquiry',
+    leadSentSuccess: 'Your message has been sent! The card owner will contact you soon.',
+    leadsInboxTitle: 'Visitor Inquiries Inbox',
+    noLeadsYet: 'No visitor inquiries yet.',
+    replyWhatsAppBtn: 'Reply on WhatsApp',
+    teamSectionTitle: 'Team & Company',
+    companyNameLabel: 'Company / Organization Name',
+    companyNamePlaceholder: 'e.g. Zadtoo Consulting Group',
+    addTeamMemberBtn: 'Add Team Member',
+    teamNameLabel: 'Member Name',
+    teamRoleLabel: 'Role / Job Title',
+    teamContactLabel: 'Card slug or phone number',
+    noTeamYet: 'No team members added yet.',
+    workHoursLabel: 'Business Hours & Availability',
+    workHoursPlaceholder: 'e.g. Sun - Thu | 9:00 AM - 6:00 PM',
+    generateWallpaperBtn: 'Generate Lockscreen Wallpaper',
+    downloadWallpaperBtn: 'Download QR Wallpaper (PNG)',
+    copyNfcLinkBtn: 'Copy Permanent NFC Link',
+    nfcGuideText:
+      'Write this permanent link onto any NFC tag or smart card — it never needs to be rewritten.',
+    referralsCountLabel: 'Verified Referrals',
+    referralTargetLabel: 'Next Milestone Target',
+    referralLinkLabel: 'Your Invite Link',
+    noReferralsYet: 'No referrals recorded yet — share your invite link to get started.',
+    adminProductsTitle: 'Member Product Visibility Controls',
+    adminProductsSubtitle: 'Enable or hide each catalog product for all platform members.',
+    adminProductVisible: 'Visible to Members',
+    adminProductHidden: 'Hidden from Members',
   },
 };
