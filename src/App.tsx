@@ -3,12 +3,15 @@ import { onAuthStateChanged, User } from 'firebase/auth';
 import { auth } from './lib/firebase';
 import {
   fetchCatalogProductOverrides,
+  fetchOwnerCard,
+  fetchOwnerLeadsCount,
   fetchPublicCardById,
   fetchPublicCardBySlug,
   recordCardLike,
   recordCardView,
   recordLinkClick,
   submitCardLead,
+  syncCardLeadsCount,
 } from './lib/cardService';
 import {
   getDefaultShowcaseData,
@@ -16,6 +19,8 @@ import {
   markCardLiked,
   normalizeSlug,
 } from './lib/cardUtils';
+import { saveGoogleLogin } from './lib/savedLogins';
+import { writeOwnerWorkspaceCache } from './lib/ownerCache';
 import { UI_TEXT } from './lib/i18n';
 import {
   BusinessCard,
@@ -27,9 +32,10 @@ import {
 import { PublicCardView } from './components/PublicCardView';
 import { useOnlineStatus } from './hooks/usePWAInstall';
 
-const DashboardView = React.lazy(() =>
-  import('./components/DashboardView').then((m) => ({ default: m.DashboardView }))
-);
+const loadDashboardModule = () =>
+  import('./components/DashboardView').then((m) => ({ default: m.DashboardView }));
+
+const DashboardView = React.lazy(loadDashboardModule);
 
 const INVITE_REF_STORAGE_KEY = 'zadtoo_invite_ref';
 const LEGACY_CARD_CACHE_PREFIX = 'zadtoo_card_cache_v1_';
@@ -212,6 +218,7 @@ export default function App() {
   const [isDemo, setIsDemo] = useState(false);
   const [notFound, setNotFound] = useState(false);
   const [likedCards, setLikedCards] = useState<Record<string, boolean>>({});
+  const [memberInbox, setMemberInbox] = useState<{ cardId: string; count: number } | null>(null);
   const [onlineTick, setOnlineTick] = useState(0);
   const isOnline = useOnlineStatus();
 
@@ -229,6 +236,9 @@ export default function App() {
   // Auth subscription
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (nextUser) => {
+      if (nextUser?.emailVerified && nextUser.email) {
+        saveGoogleLogin(nextUser);
+      }
       setUser(nextUser);
       setAuthReady(true);
     });
@@ -269,6 +279,9 @@ export default function App() {
     if (tab) params.set('tab', tab);
     const queryStr = params.toString();
     const basePath = path.split('?')[0] || '/';
+    if (basePath === '/dashboard' || basePath === '/admin' || basePath === '/login') {
+      void loadDashboardModule();
+    }
     const targetUrl = queryStr ? `${basePath}?${queryStr}` : basePath;
     const currentFull = `${window.location.pathname}${window.location.search}`;
     if (currentFull !== targetUrl) {
@@ -302,6 +315,73 @@ export default function App() {
       cancelled = true;
     };
   }, [route]);
+
+  // Prefetch DashboardView chunk quietly after public card settles so opening Dashboard is instant
+  useEffect(() => {
+    if (route.kind === 'dashboard' || loadingCard) return;
+    let timerId: number | undefined;
+    let idleId: number | undefined;
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof win.requestIdleCallback === 'function') {
+      idleId = win.requestIdleCallback(
+        () => {
+          void loadDashboardModule();
+        },
+        { timeout: 1500 }
+      );
+    } else {
+      timerId = window.setTimeout(() => {
+        void loadDashboardModule();
+      }, 350);
+    }
+    return () => {
+      if (idleId !== undefined && typeof win.cancelIdleCallback === 'function') {
+        win.cancelIdleCallback(idleId);
+      }
+      if (timerId !== undefined) {
+        window.clearTimeout(timerId);
+      }
+    };
+  }, [route.kind, loadingCard]);
+
+  // Fetch signed-in member's real inbox message count for the top header Messenger badge
+  // and warm owner card cache for instant Dashboard transitions
+  useEffect(() => {
+    if (!authReady || !user) {
+      setMemberInbox(null);
+      return;
+    }
+    if (route.kind === 'dashboard') return;
+    let cancelled = false;
+
+    const loadMemberInboxCount = async () => {
+      try {
+        const ownerCard = await fetchOwnerCard(user.uid);
+        if (cancelled) return;
+        if (!ownerCard) {
+          setMemberInbox(null);
+          return;
+        }
+        writeOwnerWorkspaceCache(user.uid, { card: ownerCard });
+        const count = await fetchOwnerLeadsCount(ownerCard.id);
+        if (cancelled) return;
+        setMemberInbox({ cardId: ownerCard.id, count });
+        if (ownerCard.leadsCount === undefined || ownerCard.leadsCount > count) {
+          void syncCardLeadsCount(ownerCard.id, count);
+        }
+      } catch {
+        // Keep previous state or null on transient error
+      }
+    };
+
+    void loadMemberInboxCount();
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, user, route, onlineTick]);
 
   // Load Public Card for Home / Slug / Permanent CardId with instant v2 cache
   useEffect(() => {
@@ -415,11 +495,25 @@ export default function App() {
     return (
       <Suspense
         fallback={
-          <div className="min-h-screen bg-slate-50 flex items-center justify-center px-4">
-            <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
-              <div className="h-6 w-40 bg-slate-200 rounded animate-pulse mx-auto" />
-              <div className="h-4 w-64 bg-slate-100 rounded animate-pulse mx-auto" />
-              <div className="h-11 w-full bg-slate-200 rounded-xl animate-pulse" />
+          <div className="min-h-screen bg-slate-50 flex flex-col">
+            <header className="w-full bg-white border-b border-slate-200">
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
+                <span className="text-lg font-bold text-slate-900">{t.brand}</span>
+                <span className="text-xs font-medium text-slate-500">{t.dashboard}</span>
+              </div>
+            </header>
+            <div className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 flex flex-col lg:flex-row gap-6">
+              <div className="w-full lg:w-60 shrink-0 bg-white border border-slate-200 rounded-2xl p-3 space-y-2">
+                <div className="h-10 bg-slate-100 rounded-xl animate-pulse" />
+                <div className="h-10 bg-slate-100 rounded-xl animate-pulse" />
+                <div className="h-10 bg-slate-100 rounded-xl animate-pulse" />
+              </div>
+              <div className="flex-1 bg-white border border-slate-200 rounded-2xl p-6 flex flex-col items-center justify-center min-h-[260px] gap-3">
+                <div className="w-8 h-8 rounded-full border-2 border-slate-200 border-t-slate-900 animate-spin" />
+                <p className="text-sm font-semibold text-slate-700">
+                  {lang === 'ar' ? 'جاري فتح لوحة التحكم...' : 'Opening Dashboard...'}
+                </p>
+              </div>
             </div>
           </div>
         }
@@ -503,6 +597,8 @@ export default function App() {
       isCurrentUserAdmin={Boolean(
         user?.emailVerified && user.email?.toLowerCase() === 'thrayanabil2026@gmail.com'
       )}
+      ownerCardId={memberInbox?.cardId ?? null}
+      ownerInboxCount={memberInbox ? memberInbox.count : null}
       isDemo={isDemo}
       catalogOverrides={catalogOverrides}
       services={publicServices}
@@ -518,6 +614,11 @@ export default function App() {
               };
               setPublicCard(updatedCard);
               writeCardCache(route, updatedCard, publicLinks, publicServices, publicTeam);
+              if (memberInbox && memberInbox.cardId === publicCard.id) {
+                setMemberInbox((prev) =>
+                  prev ? { ...prev, count: prev.count + 1 } : prev
+                );
+              }
             }
       }
       liked={Boolean(likedCards[publicCard.id] || hasLikedCard(publicCard.id))}

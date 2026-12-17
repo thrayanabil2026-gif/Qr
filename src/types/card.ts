@@ -15,7 +15,8 @@ export type CatalogProductId =
   | 'team_cards'
   | 'lead_capture'
   | 'business_hours'
-  | 'gold_verification';
+  | 'gold_verification'
+  | 'intl_call_number';
 
 export type LinkType =
   | 'phone'
@@ -77,6 +78,8 @@ export interface BusinessCard {
   referredBy?: string;
   companyName?: string;
   workHours?: string;
+  intlCallNumber?: string;
+  intlCallNote?: string;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -188,4 +191,6 @@ export const VALIDATION_LIMITS = {
   TEAM_NAME_MAX: 80,
   TEAM_ROLE_MAX: 80,
   TEAM_CONTACT_MAX: 80,
+  INTL_CALL_NUMBER_MAX: 40,
+  INTL_CALL_NOTE_MAX: 120,
 } as const;

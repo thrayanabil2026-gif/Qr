@@ -3,6 +3,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getCountFromServer,
   getDoc,
   getDocs,
   increment,
@@ -54,14 +55,31 @@ function sanitizeStr(value: string | undefined, max: number): string {
   return (value ?? '').trim().slice(0, max);
 }
 
+const syncedSessionUids = new Set<string>();
+
 export async function syncUserProfile(user: User): Promise<void> {
+  const displayName = sanitizeStr(user.displayName || user.email || 'User', 100);
+  const email = sanitizeStr(user.email || '', 254);
+  const photoUrl = sanitizeStr(user.photoURL || '', 2048);
+  const sig = `${email}|${displayName}|${photoUrl}`;
+  const sessionKey = `zadtoo_profile_sig_${user.uid}`;
+
+  if (syncedSessionUids.has(user.uid)) {
+    return;
+  }
+  try {
+    if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem(sessionKey) === sig) {
+      syncedSessionUids.add(user.uid);
+      return;
+    }
+  } catch {
+    // ignore sessionStorage errors
+  }
+
   const path = `users/${user.uid}`;
   const ref = doc(db, 'users', user.uid);
   try {
     const snap = await getDoc(ref);
-    const displayName = sanitizeStr(user.displayName || user.email || 'User', 100);
-    const email = sanitizeStr(user.email || '', 254);
-    const photoUrl = sanitizeStr(user.photoURL || '', 2048);
 
     if (!snap.exists()) {
       await setDoc(ref, {
@@ -79,6 +97,15 @@ export async function syncUserProfile(user: User): Promise<void> {
         ...(photoUrl ? { photoUrl } : {}),
         updatedAt: serverTimestamp(),
       });
+    }
+
+    syncedSessionUids.add(user.uid);
+    try {
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.setItem(sessionKey, sig);
+      }
+    } catch {
+      // ignore
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
@@ -238,7 +265,7 @@ export async function fetchOwnerCard(uid: string): Promise<BusinessCard | null> 
   const path = 'cards';
   try {
     const q = query(collection(db, 'cards'), where('ownerId', '==', uid), limit(5));
-    const snap = await getDocs(q);
+    const snap = await withOfflineRetry(() => getDocs(q));
     if (snap.empty) return null;
     const first = snap.docs[0];
     return {
@@ -725,6 +752,7 @@ const VALID_PRODUCT_IDS: ReadonlySet<CatalogProductId> = new Set([
   'lead_capture',
   'business_hours',
   'gold_verification',
+  'intl_call_number',
 ]);
 
 export async function fetchCatalogProductOverrides(): Promise<Record<string, boolean>> {
@@ -765,6 +793,8 @@ export async function updateCardAddons(
     enabledProducts: CatalogProductId[];
     companyName: string;
     workHours: string;
+    intlCallNumber: string;
+    intlCallNote: string;
   }>
 ): Promise<void> {
   const path = `cards/${cardId}`;
@@ -783,6 +813,18 @@ export async function updateCardAddons(
   }
   if (updates.workHours !== undefined) {
     payload.workHours = sanitizeStr(updates.workHours, VALIDATION_LIMITS.WORK_HOURS_MAX);
+  }
+  if (updates.intlCallNumber !== undefined) {
+    payload.intlCallNumber = sanitizeStr(
+      updates.intlCallNumber,
+      VALIDATION_LIMITS.INTL_CALL_NUMBER_MAX
+    );
+  }
+  if (updates.intlCallNote !== undefined) {
+    payload.intlCallNote = sanitizeStr(
+      updates.intlCallNote,
+      VALIDATION_LIMITS.INTL_CALL_NOTE_MAX
+    );
   }
 
   try {
@@ -961,6 +1003,23 @@ export async function fetchOwnerLeads(cardId: string): Promise<CardLead[]> {
     }));
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchOwnerLeadsCount(cardId: string): Promise<number> {
+  const path = `cards/${cardId}/leads`;
+  try {
+    const snap = await withOfflineRetry(() =>
+      getCountFromServer(query(collection(db, 'cards', cardId, 'leads'), limit(500)))
+    );
+    return snap.data().count;
+  } catch (error) {
+    try {
+      const items = await fetchOwnerLeads(cardId);
+      return items.length;
+    } catch {
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
   }
 }
 

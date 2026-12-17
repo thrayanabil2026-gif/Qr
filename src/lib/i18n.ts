@@ -417,6 +417,23 @@ export const UI_TEXT: Record<
     saveNoteBtn: string;
     noteSavedLabel: string;
     deleteMessageBtn: string;
+    intlCallSectionTitle: string;
+    intlCallSectionDesc: string;
+    getFreeNumberBtn: string;
+    intlCallNumberLabel: string;
+    intlCallNumberPlaceholder: string;
+    intlCallNoteLabel: string;
+    intlCallNotePlaceholder: string;
+    intlCallBridgeLinkLabel: string;
+    callViaZadtooBtn: string;
+    dialDirectBtn: string;
+    copyNumberBtn: string;
+    openDialerTestBtn: string;
+    savedQuickLoginsTitle: string;
+    savedQuickLoginsDesc: string;
+    quickSignInBtn: string;
+    removeSavedLoginAria: string;
+    signInAnotherGoogle: string;
   }
 > = {
   ar: {
@@ -632,6 +649,24 @@ export const UI_TEXT: Record<
     saveNoteBtn: 'حفظ الملاحظة',
     noteSavedLabel: 'تم حفظ الملاحظة',
     deleteMessageBtn: 'حذف الرسالة',
+    intlCallSectionTitle: 'رقم الاتصال الدولي وبرنامج زادتو (zadtoo.com/call)',
+    intlCallSectionDesc:
+      'احصل على رقمك الدولي المجاني من موقع zadtoo.com/call ثم أدخله هنا لربط بطاقتك ببرنامج الاتصال مباشرة.',
+    getFreeNumberBtn: 'احصل على رقم دولي مجاناً (zadtoo.com/call)',
+    intlCallNumberLabel: 'رقمك الدولي المرتبط',
+    intlCallNumberPlaceholder: 'مثال: +12025550148',
+    intlCallNoteLabel: 'وصف أو عنوان زر الاتصال (اختياري)',
+    intlCallNotePlaceholder: 'مثال: اتصال دولي مجاني عبر برنامج زادتو',
+    intlCallBridgeLinkLabel: 'رابط الربط المباشر مع برنامج الاتصال',
+    callViaZadtooBtn: 'اتصال عبر برنامج زادتو',
+    dialDirectBtn: 'اتصال هاتفي',
+    copyNumberBtn: 'نسخ الرقم',
+    openDialerTestBtn: 'فتح برنامج الاتصال',
+    savedQuickLoginsTitle: 'تسجيلات الدخول المثبتة (الدخول السريع)',
+    savedQuickLoginsDesc: 'اضغط على الحساب للدخول السريع عبر Google أو احذفه من القائمة.',
+    quickSignInBtn: 'دخول سريع',
+    removeSavedLoginAria: 'حذف الدخول المحفوظ',
+    signInAnotherGoogle: 'تسجيل الدخول بحساب Google آخر',
   },
   en: {
     brand: 'QR.Zadtoo',
@@ -846,5 +881,23 @@ export const UI_TEXT: Record<
     saveNoteBtn: 'Save Note',
     noteSavedLabel: 'Note saved',
     deleteMessageBtn: 'Delete Message',
+    intlCallSectionTitle: 'International Number & Zadtoo Call Bridge',
+    intlCallSectionDesc:
+      'Claim your free international number on zadtoo.com/call, then save it here to connect your card with the calling app.',
+    getFreeNumberBtn: 'Get Free Number (zadtoo.com/call)',
+    intlCallNumberLabel: 'Linked International Number',
+    intlCallNumberPlaceholder: 'e.g. +12025550148',
+    intlCallNoteLabel: 'Call Button Label / Note (Optional)',
+    intlCallNotePlaceholder: 'e.g. Free international call via Zadtoo Call',
+    intlCallBridgeLinkLabel: 'Direct Zadtoo Call Bridge URL',
+    callViaZadtooBtn: 'Call via Zadtoo Call',
+    dialDirectBtn: 'Direct Call',
+    copyNumberBtn: 'Copy Number',
+    openDialerTestBtn: 'Open Calling App',
+    savedQuickLoginsTitle: 'Pinned Quick Logins',
+    savedQuickLoginsDesc: 'Tap an account for quick Google sign-in, or remove it anytime.',
+    quickSignInBtn: 'Quick Sign-In',
+    removeSavedLoginAria: 'Remove saved login',
+    signInAnotherGoogle: 'Sign in with another Google account',
   },
 };

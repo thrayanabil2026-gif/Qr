@@ -14,7 +14,15 @@ export interface PlatformProductDefinition {
   isFree: boolean;
   badgeLabelAr?: string;
   badgeLabelEn?: string;
-  icon: 'shopping-bag' | 'smartphone' | 'gift' | 'users' | 'message-square' | 'clock' | 'award';
+  icon:
+    | 'shopping-bag'
+    | 'smartphone'
+    | 'gift'
+    | 'users'
+    | 'message-square'
+    | 'clock'
+    | 'award'
+    | 'phone-call';
 }
 
 export const PLATFORM_PRODUCTS: PlatformProductDefinition[] = [
@@ -187,6 +195,30 @@ export const PLATFORM_PRODUCTS: PlatformProductDefinition[] = [
     badgeLabelAr: 'خاضع لمراجعة الإدارة',
     badgeLabelEn: 'Admin Reviewed',
     icon: 'award',
+  },
+  {
+    id: 'intl_call_number',
+    code: '08',
+    titleAr: 'الحصول على رقم اتصال دولي مجاناً',
+    titleEn: 'Free International Calling Number',
+    taglineAr: 'احصل على رقمك الدولي المجاني واربطه ببرنامج الاتصال zadtoo.com/call',
+    taglineEn: 'Get a free international number and bridge it with zadtoo.com/call',
+    descriptionAr:
+      'أنشئ رقم اتصال دولي مجاني عبر موقع الاتصال zadtoo.com/call واربطه مباشرة ببطاقتك الرقمية ليتمكن عملاؤك وزوارك من الاتصال بك دولياً بضغطة واحدة.',
+    descriptionEn:
+      'Claim a free international phone number on zadtoo.com/call and connect it directly to your digital card so visitors can call you internationally in one tap.',
+    highlightsAr: [
+      'ربط مباشر مع منصة الاتصال السحابي zadtoo.com/call',
+      'زر اتصال فوري عبر برنامج الاتصال + الاتصال الهاتفي المباشر',
+      'تخصيص رقمك الدولي وعنوان الزر من لوحة التحكم بسهولة',
+    ],
+    highlightsEn: [
+      'Direct integration bridge with zadtoo.com/call',
+      'One-tap calling via Zadtoo Call web dialer or standard phone call',
+      'Manage your linked international number and call label anytime',
+    ],
+    isFree: true,
+    icon: 'phone-call',
   },
 ];
 

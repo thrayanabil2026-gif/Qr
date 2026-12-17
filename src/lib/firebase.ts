@@ -1,5 +1,10 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import {
+  browserLocalPersistence,
+  getAuth,
+  GoogleAuthProvider,
+  setPersistence,
+} from 'firebase/auth';
 import {
   doc,
   Firestore,
@@ -25,8 +30,21 @@ function createFirestoreInstance(): Firestore {
 
 export const db = createFirestoreInstance();
 export const auth = getAuth(app);
+if (typeof window !== 'undefined') {
+  void setPersistence(auth, browserLocalPersistence).catch(() => {});
+}
+
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+export function createQuickGoogleProvider(email: string): GoogleAuthProvider {
+  const provider = new GoogleAuthProvider();
+  const cleanEmail = email.trim();
+  if (cleanEmail) {
+    provider.setCustomParameters({ login_hint: cleanEmail });
+  }
+  return provider;
+}
 
 export enum OperationType {
   CREATE = 'create',

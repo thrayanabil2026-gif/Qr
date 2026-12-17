@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   Building2,
   Check,
@@ -12,6 +12,8 @@ import {
   Maximize2,
   MessageSquare,
   Moon,
+  Phone,
+  PhoneCall,
   QrCode,
   Share2,
   ShoppingBag,
@@ -35,6 +37,7 @@ import { CHANNEL_META, UI_TEXT } from '../lib/i18n';
 import { isCardProductActive } from '../lib/catalogProducts';
 import {
   buildActionHref,
+  buildZadtooCallHref,
   generateVCardAndDownload,
   isAdminFeaturedCard,
   isCardGoldVerified,
@@ -79,18 +82,23 @@ interface CardCanvasProps {
   leadsCountOverride?: number;
 }
 
-function MessengerBadgeIcon({ className = 'w-[18px] h-[18px]' }: { className?: string }) {
+export function MessengerBadgeIcon({
+  className = 'w-[18px] h-[18px]',
+}: {
+  className?: string;
+}) {
+  const gradId = useId();
   return (
     <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
       <defs>
-        <linearGradient id="zadtoo-messenger-grad" x1="0%" y1="100%" x2="100%" y2="0%">
+        <linearGradient id={gradId} x1="0%" y1="100%" x2="100%" y2="0%">
           <stop offset="0%" stopColor="#0084FF" />
           <stop offset="55%" stopColor="#4F46E5" />
           <stop offset="100%" stopColor="#C026D3" />
         </linearGradient>
       </defs>
       <path
-        fill="url(#zadtoo-messenger-grad)"
+        fill={`url(#${gradId})`}
         d="M12 2C6.36 2 2 6.13 2 11.7c0 2.91 1.19 5.44 3.14 7.17.16.14.26.35.27.57l.05 1.78c.02.57.61.94 1.13.71l1.98-.87c.17-.08.36-.09.54-.04.9.25 1.87.38 2.89.38 5.64 0 10-4.13 10-9.7C22 6.13 17.64 2 12 2z"
       />
       <path
@@ -403,6 +411,15 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
     'lead_capture',
     catalogOverrides
   );
+  const isIntlCallEnabled = isCardProductActive(
+    card.enabledProducts,
+    'intl_call_number',
+    catalogOverrides
+  );
+  const intlNumberClean = (card.intlCallNumber || '').trim();
+  const intlNumberDigits = intlNumberClean.replace(/[^\d+]/g, '');
+  const showIntlCall = isIntlCallEnabled && (Boolean(intlNumberClean) || isPreview);
+  const zadtooCallHref = buildZadtooCallHref(intlNumberClean, card.slug);
 
   const defaultWhatsappNumber = useMemo(() => {
     const wa = sortedActiveLinks.find((l) => l.type === 'whatsapp');
@@ -516,11 +533,19 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
                 onClick={handleOpenMessengerAction}
                 aria-label={`${t.messengerTooltip}${displayedLeadsCount > 0 ? ` (${displayedLeadsCount})` : ''}`}
                 title={t.messengerTooltip}
-                className={`relative min-h-[36px] min-w-[36px] sm:min-h-[42px] sm:min-w-[42px] flex items-center justify-center rounded-xl transition-colors cursor-pointer shrink-0 ${theme.secondaryBtnClass}`}
+                className={`group/msg relative min-h-[36px] min-w-[36px] sm:min-h-[42px] sm:min-w-[42px] flex items-center justify-center rounded-xl transition-all hover:scale-105 active:scale-95 cursor-pointer shrink-0 ${theme.secondaryBtnClass}`}
               >
-                <MessengerBadgeIcon className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
-                {displayedLeadsCount > 0 && (
-                  <span className="absolute -top-1 -end-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold leading-none flex items-center justify-center shadow-sm ring-2 ring-white/90 tabular-nums">
+                <MessengerBadgeIcon className="w-[18px] h-[18px] sm:w-5 sm:h-5 drop-shadow-sm" />
+                {(displayedLeadsCount > 0 || isOwnerOrAdmin) && (
+                  <span
+                    className={`absolute -top-1.5 -end-1.5 min-w-[19px] h-[19px] px-1 rounded-full text-white text-[10px] font-extrabold leading-none flex items-center justify-center shadow-sm ring-2 tabular-nums transition-transform group-hover/msg:scale-105 ${
+                      theme.isDark ? 'ring-zinc-900' : 'ring-white'
+                    } ${
+                      displayedLeadsCount > 0
+                        ? 'bg-gradient-to-tr from-rose-600 via-rose-500 to-pink-500 shadow-rose-500/35'
+                        : 'bg-slate-600'
+                    }`}
+                  >
                     {displayedLeadsCount > 99 ? '99+' : displayedLeadsCount}
                   </span>
                 )}
@@ -1156,6 +1181,106 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
                       </a>
                     );
                   })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Active Add-on Product: International Calling Number & zadtoo.com/call Bridge */}
+          {showIntlCall && (
+            <div
+              className={`mt-5 p-4 rounded-2xl border space-y-3 text-start ${
+                theme.isDark
+                  ? 'border-zinc-800 bg-zinc-950/60'
+                  : 'border-slate-200 bg-slate-50/80'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${theme.linkIconWrapClass}`}
+                  >
+                    <PhoneCall className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className={`text-xs sm:text-sm font-bold truncate ${theme.titleTextClass}`}>
+                      {card.intlCallNote?.trim() || t.callViaZadtooBtn}
+                    </div>
+                    {intlNumberClean ? (
+                      <div
+                        className={`text-xs font-mono-tabular mt-0.5 truncate ${theme.accentTextClass}`}
+                        dir="ltr"
+                      >
+                        {intlNumberClean}
+                      </div>
+                    ) : (
+                      <div className={`text-xs mt-0.5 ${theme.mutedTextClass}`}>
+                        zadtoo.com/call
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {intlNumberClean && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(intlNumberClean);
+                        setCopiedItemId('intl-call-number');
+                        setTimeout(() => setCopiedItemId(null), 2000);
+                      } catch {
+                        // ignore clipboard errors
+                      }
+                    }}
+                    title={t.copyNumberBtn}
+                    aria-label={t.copyNumberBtn}
+                    className={`min-h-[36px] px-2.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer ${theme.secondaryBtnClass}`}
+                  >
+                    {copiedItemId === 'intl-call-number' ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-500" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
+                    <span>{copiedItemId === 'intl-call-number' ? t.copiedAddress : t.copyNumberBtn}</span>
+                  </button>
+                )}
+              </div>
+
+              {intlNumberClean ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <a
+                    href={isPreview ? undefined : zadtooCallHref}
+                    target={isPreview ? undefined : '_blank'}
+                    rel={isPreview ? undefined : 'noopener noreferrer'}
+                    onClick={(e) => {
+                      if (isPreview) e.preventDefault();
+                    }}
+                    className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${theme.primaryBtnClass}`}
+                  >
+                    <PhoneCall className="w-3.5 h-3.5 shrink-0" />
+                    <span>{t.callViaZadtooBtn}</span>
+                    <ExternalLink className="w-3 h-3 shrink-0" />
+                  </a>
+
+                  {intlNumberDigits && (
+                    <a
+                      href={isPreview ? undefined : `tel:${intlNumberDigits}`}
+                      onClick={(e) => {
+                        if (isPreview) e.preventDefault();
+                      }}
+                      className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${theme.secondaryBtnClass}`}
+                    >
+                      <Phone className="w-3.5 h-3.5 shrink-0" />
+                      <span>{t.dialDirectBtn}</span>
+                    </a>
+                  )}
+                </div>
+              ) : (
+                <div className={`text-xs leading-relaxed ${theme.mutedTextClass}`}>
+                  {lang === 'ar'
+                    ? 'أضف رقمك الدولي من لوحة «الخدمات والمنتجات» ليظهر زر الاتصال عبر zadtoo.com/call للزوار هنا.'
+                    : 'Enter your international number in Services & Products to activate the zadtoo.com/call button for visitors.'}
                 </div>
               )}
             </div>

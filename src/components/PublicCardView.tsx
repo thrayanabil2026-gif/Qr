@@ -54,6 +54,8 @@ interface PublicCardViewProps {
   isSignedIn: boolean;
   currentUserUid?: string | null;
   isCurrentUserAdmin?: boolean;
+  ownerCardId?: string | null;
+  ownerInboxCount?: number | null;
   isDemo?: boolean;
   onRecordClick?: (linkId: string) => void;
   onLikeCard?: () => void;
@@ -79,6 +81,8 @@ export const PublicCardView: React.FC<PublicCardViewProps> = ({
   isSignedIn,
   currentUserUid,
   isCurrentUserAdmin = false,
+  ownerCardId,
+  ownerInboxCount,
   isDemo = false,
   onRecordClick,
   onLikeCard,
@@ -270,7 +274,7 @@ export const PublicCardView: React.FC<PublicCardViewProps> = ({
             </button>
           </nav>
 
-          <div className="flex items-center shrink-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => onNavigateDashboard(inviterCard.slug)}
@@ -307,6 +311,11 @@ export const PublicCardView: React.FC<PublicCardViewProps> = ({
               onSubmitLead={onSubmitLead}
               onNavigateSlug={onNavigateCard}
               isOwnerOrAdmin={isOwnerOrAdmin}
+              leadsCountOverride={
+                ownerCardId && card.id === ownerCardId && typeof ownerInboxCount === 'number'
+                  ? ownerInboxCount
+                  : undefined
+              }
               onOpenInbox={() => onNavigateDashboard(card.slug, 'inbox')}
               onLinkClick={(link) => {
                 if (!isDemo) {

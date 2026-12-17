@@ -1,5 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
-import QRCode from 'qrcode';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import { User, signInWithPopup, signOut } from 'firebase/auth';
 import {
   ArrowDown,
@@ -54,7 +53,13 @@ import {
   ThemeKey,
   VALIDATION_LIMITS,
 } from '../types/card';
-import { auth, googleProvider } from '../lib/firebase';
+import { auth, createQuickGoogleProvider, googleProvider } from '../lib/firebase';
+import {
+  readSavedGoogleLogins,
+  removeSavedGoogleLogin,
+  SavedGoogleLogin,
+  saveGoogleLogin,
+} from '../lib/savedLogins';
 import {
   addCardLink,
   addCardService,
@@ -108,10 +113,18 @@ import {
   THEME_LIST,
 } from '../lib/themes';
 import { isProductGloballyEnabled, PLATFORM_PRODUCTS } from '../lib/catalogProducts';
+import {
+  clearOwnerWorkspaceCache,
+  readOwnerWorkspaceCache,
+  writeOwnerWorkspaceCache,
+} from '../lib/ownerCache';
 import { CHANNEL_META, ICON_OPTIONS, UI_TEXT } from '../lib/i18n';
 import { ChannelIcon } from './ChannelIcon';
 import { CardCanvas } from './CardCanvas';
-import { ProductsHubTab } from './ProductsHubTab';
+
+const ProductsHubTab = React.lazy(() =>
+  import('./ProductsHubTab').then((m) => ({ default: m.ProductsHubTab }))
+);
 
 interface DashboardViewProps {
   user: User | null;
@@ -160,11 +173,31 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 }) => {
   const t = UI_TEXT[lang];
 
+  const initialCache = user?.uid ? readOwnerWorkspaceCache(user.uid) : null;
+  const initialCard = initialCache?.card ?? null;
+
   const [loading, setLoading] = useState(false);
+  const [linksLoading, setLinksLoading] = useState(
+    Boolean(user && initialCard && (initialCache?.links.length ?? 0) === 0)
+  );
   const [authError, setAuthError] = useState<string>('');
-  const [card, setCard] = useState<BusinessCard | null>(null);
-  const [links, setLinks] = useState<CardLink[]>([]);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authHintEmail, setAuthHintEmail] = useState<string | null>(null);
+  const [savedLogins, setSavedLogins] = useState<SavedGoogleLogin[]>(() =>
+    readSavedGoogleLogins()
+  );
+  const [failedSavedAvatars, setFailedSavedAvatars] = useState<Record<string, boolean>>({});
+  const [card, setCard] = useState<BusinessCard | null>(initialCard);
+  const [links, setLinks] = useState<CardLink[]>(initialCache?.links ?? []);
   const [activeTab, setActiveTab] = useState<DashboardTab>(initialTab || 'links');
+
+  useEffect(() => {
+    if (user?.emailVerified && user.email) {
+      setSavedLogins(saveGoogleLogin(user));
+    } else if (!user) {
+      setSavedLogins(readSavedGoogleLogins());
+    }
+  }, [user]);
 
   useEffect(() => {
     if (initialTab) {
@@ -186,19 +219,27 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [obBusy, setObBusy] = useState(false);
 
   // Profile & Design Draft State
-  const [draftSlug, setDraftSlug] = useState('');
-  const [draftFullName, setDraftFullName] = useState('');
-  const [draftFullNameEn, setDraftFullNameEn] = useState('');
-  const [draftJobTitle, setDraftJobTitle] = useState('');
-  const [draftJobTitleEn, setDraftJobTitleEn] = useState('');
-  const [draftBio, setDraftBio] = useState('');
-  const [draftBioEn, setDraftBioEn] = useState('');
-  const [draftAvatarUrl, setDraftAvatarUrl] = useState('');
-  const [draftCardImageUrl, setDraftCardImageUrl] = useState('');
-  const [draftTheme, setDraftTheme] = useState<ThemeKey>('blue');
-  const [draftLayout, setDraftLayout] = useState<LayoutStyle>('classic');
-  const [draftDefaultLang, setDraftDefaultLang] = useState<LangCode>('ar');
-  const [draftPublished, setDraftPublished] = useState(true);
+  const [draftSlug, setDraftSlug] = useState(initialCard?.slug ?? '');
+  const [draftFullName, setDraftFullName] = useState(initialCard?.fullName ?? '');
+  const [draftFullNameEn, setDraftFullNameEn] = useState(initialCard?.fullNameEn || '');
+  const [draftJobTitle, setDraftJobTitle] = useState(initialCard?.jobTitle ?? '');
+  const [draftJobTitleEn, setDraftJobTitleEn] = useState(initialCard?.jobTitleEn || '');
+  const [draftBio, setDraftBio] = useState(initialCard?.bio ?? '');
+  const [draftBioEn, setDraftBioEn] = useState(initialCard?.bioEn || '');
+  const [draftAvatarUrl, setDraftAvatarUrl] = useState(initialCard?.avatarUrl ?? '');
+  const [draftCardImageUrl, setDraftCardImageUrl] = useState(
+    initialCard?.businessCardImageUrl || ''
+  );
+  const [draftTheme, setDraftTheme] = useState<ThemeKey>(
+    initialCard?.defaultTheme ?? 'blue'
+  );
+  const [draftLayout, setDraftLayout] = useState<LayoutStyle>(
+    initialCard?.layoutStyle ?? 'classic'
+  );
+  const [draftDefaultLang, setDraftDefaultLang] = useState<LangCode>(
+    initialCard?.defaultLang ?? 'ar'
+  );
+  const [draftPublished, setDraftPublished] = useState(initialCard?.isPublished ?? true);
   const [savingProfile, setSavingProfile] = useState(false);
 
   // Link Modal State
@@ -219,7 +260,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
 
   // Preview Visitor Theme & Night Mode Override
-  const [previewTheme, setPreviewTheme] = useState<ThemeKey>('blue');
+  const [previewTheme, setPreviewTheme] = useState<ThemeKey>(
+    initialCard?.defaultTheme ?? 'blue'
+  );
   const [previewNightMode, setPreviewNightMode] = useState<boolean>(() =>
     getSavedNightMode()
   );
@@ -243,14 +286,26 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [inviterImgErr, setInviterImgErr] = useState(false);
 
   // Services & Products Hub State
-  const [catalogOverrides, setCatalogOverrides] = useState<Record<string, boolean>>({});
-  const [services, setServices] = useState<CardServiceItem[]>([]);
-  const [leads, setLeads] = useState<CardLead[]>([]);
-  const [leadNoteDrafts, setLeadNoteDrafts] = useState<Record<string, string>>({});
+  const [catalogOverrides, setCatalogOverrides] = useState<Record<string, boolean>>(
+    initialCache?.catalogOverrides ?? {}
+  );
+  const [services, setServices] = useState<CardServiceItem[]>(initialCache?.services ?? []);
+  const [leads, setLeads] = useState<CardLead[]>(initialCache?.leads ?? []);
+  const [leadNoteDrafts, setLeadNoteDrafts] = useState<Record<string, string>>(() => {
+    const drafts: Record<string, string> = {};
+    (initialCache?.leads ?? []).forEach((l) => {
+      drafts[l.id] = l.note || '';
+    });
+    return drafts;
+  });
   const [savingLeadNoteId, setSavingLeadNoteId] = useState<string | null>(null);
   const [savedLeadNoteId, setSavedLeadNoteId] = useState<string | null>(null);
-  const [teamMembers, setTeamMembers] = useState<CardTeamMember[]>([]);
-  const [referrals, setReferrals] = useState<CardReferral[]>([]);
+  const [teamMembers, setTeamMembers] = useState<CardTeamMember[]>(
+    initialCache?.teamMembers ?? []
+  );
+  const [referrals, setReferrals] = useState<CardReferral[]>(
+    initialCache?.referrals ?? []
+  );
   const [adminTogglingProductId, setAdminTogglingProductId] =
     useState<CatalogProductId | null>(null);
 
@@ -300,18 +355,43 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       setLeads([]);
       setTeamMembers([]);
       setReferrals([]);
+      setLoading(false);
+      setLinksLoading(false);
       return;
     }
 
     let cancelled = false;
-    const loadOwnerWorkspace = async () => {
+    const cached = readOwnerWorkspaceCache(user.uid);
+    if (cached?.card) {
+      setCard(cached.card);
+      hydrateDraftFromCard(cached.card);
+      setCatalogOverrides(cached.catalogOverrides);
+      setLinks(cached.links);
+      setServices(cached.services);
+      setLeads(cached.leads);
+      setTeamMembers(cached.teamMembers);
+      setReferrals(cached.referrals);
+      const cachedDrafts: Record<string, string> = {};
+      cached.leads.forEach((l) => {
+        cachedDrafts[l.id] = l.note || '';
+      });
+      setLeadNoteDrafts(cachedDrafts);
+      setLoading(false);
+      setLinksLoading(cached.links.length === 0);
+    } else {
       setLoading(true);
+      setLinksLoading(true);
+    }
+
+    const loadOwnerWorkspace = async () => {
       setErrorMessage('');
+      // Sync profile in background so it never delays opening the dashboard
+      void syncUserProfile(user).catch(() => {});
+
       try {
-        await syncUserProfile(user);
         const [ownerCard, overrides] = await Promise.all([
           fetchOwnerCard(user.uid),
-          fetchCatalogProductOverrides(),
+          fetchCatalogProductOverrides().catch(() => ({} as Record<string, boolean>)),
         ]);
         if (cancelled) return;
         setCatalogOverrides(overrides);
@@ -334,20 +414,37 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             };
             void adminSetCardVerification(ownerCard.id, 'approved', true);
           }
+
+          // Unlock UI immediately once the card metadata is available
           setCard(resolvedCard);
           hydrateDraftFromCard(resolvedCard);
+          setLoading(false);
 
-          const [ownerLinks, ownerServices, ownerLeads, ownerTeam, ownerReferrals] =
+          const enabled = Array.isArray(resolvedCard.enabledProducts)
+            ? resolvedCard.enabledProducts
+            : [];
+          const needServices = enabled.includes('services_storefront');
+          const needTeam = enabled.includes('team_cards');
+          const needReferrals = enabled.includes('referral_rewards');
+
+          const [ownerLinks, ownerLeads, ownerServices, ownerTeam, ownerReferrals] =
             await Promise.all([
               fetchOwnerCardLinks(resolvedCard.id),
-              fetchOwnerServices(resolvedCard.id).catch(() => [] as CardServiceItem[]),
               fetchOwnerLeads(resolvedCard.id).catch(() => [] as CardLead[]),
-              fetchOwnerTeamMembers(resolvedCard.id).catch(() => [] as CardTeamMember[]),
-              fetchOwnerReferrals(resolvedCard.id).catch(() => [] as CardReferral[]),
+              needServices
+                ? fetchOwnerServices(resolvedCard.id).catch(() => [] as CardServiceItem[])
+                : Promise.resolve([] as CardServiceItem[]),
+              needTeam
+                ? fetchOwnerTeamMembers(resolvedCard.id).catch(() => [] as CardTeamMember[])
+                : Promise.resolve([] as CardTeamMember[]),
+              needReferrals
+                ? fetchOwnerReferrals(resolvedCard.id).catch(() => [] as CardReferral[])
+                : Promise.resolve([] as CardReferral[]),
             ]);
 
           if (!cancelled) {
             setLinks(ownerLinks);
+            setLinksLoading(false);
             setServices(ownerServices);
             setLeads(ownerLeads);
             const drafts: Record<string, string> = {};
@@ -358,18 +455,30 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             setTeamMembers(ownerTeam);
             setReferrals(ownerReferrals);
 
+            let finalCard = resolvedCard;
             if (
               resolvedCard.leadsCount === undefined ||
               resolvedCard.leadsCount > ownerLeads.length
             ) {
               void syncCardLeadsCount(resolvedCard.id, ownerLeads.length);
-              setCard((prev) =>
-                prev ? { ...prev, leadsCount: ownerLeads.length } : prev
-              );
+              finalCard = { ...resolvedCard, leadsCount: ownerLeads.length };
+              setCard(finalCard);
             }
+
+            writeOwnerWorkspaceCache(user.uid, {
+              card: finalCard,
+              links: ownerLinks,
+              catalogOverrides: overrides,
+              leads: ownerLeads,
+              services: ownerServices,
+              teamMembers: ownerTeam,
+              referrals: ownerReferrals,
+            });
           }
         } else {
           setCard(null);
+          setLoading(false);
+          setLinksLoading(false);
           setObFullName(user.displayName || '');
           const suggested = normalizeSlug(
             (user.email || user.displayName || 'user').split('@')[0]
@@ -378,10 +487,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         }
       } catch (err) {
         if (!cancelled) {
-          setErrorMessage(err instanceof Error ? err.message : 'Failed to load dashboard');
+          setLoading(false);
+          setLinksLoading(false);
+          if (!cached?.card) {
+            setErrorMessage(err instanceof Error ? err.message : 'Failed to load dashboard');
+          }
         }
-      } finally {
-        if (!cancelled) setLoading(false);
       }
     };
 
@@ -391,35 +502,53 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     };
   }, [authReady, user]);
 
+  // Keep owner workspace cache fresh after mutations
   useEffect(() => {
-    if (!card) return;
+    if (!user?.uid || !card) return;
+    writeOwnerWorkspaceCache(user.uid, {
+      card,
+      links,
+      catalogOverrides,
+      leads,
+      services,
+      teamMembers,
+      referrals,
+    });
+  }, [user?.uid, card, links, catalogOverrides, leads, services, teamMembers, referrals]);
+
+  // Generate QR assets lazily only when QR tab is open
+  useEffect(() => {
+    if (!card || activeTab !== 'qr') return;
     const permanentUrl = getPermanentCardUrl(card.id);
     let active = true;
 
-    QRCode.toDataURL(permanentUrl, {
-      width: 640,
-      margin: 2,
-      color: { dark: '#0f172a', light: '#ffffff' },
-    })
-      .then((url) => {
-        if (active) setQrPngUrl(url);
+    void import('qrcode').then(({ default: QRCode }) => {
+      if (!active) return;
+      QRCode.toDataURL(permanentUrl, {
+        width: 640,
+        margin: 2,
+        color: { dark: '#0f172a', light: '#ffffff' },
       })
-      .catch(() => {});
+        .then((url) => {
+          if (active) setQrPngUrl(url);
+        })
+        .catch(() => {});
 
-    QRCode.toString(permanentUrl, {
-      type: 'svg',
-      margin: 2,
-      color: { dark: '#0f172a', light: '#ffffff' },
-    })
-      .then((svg) => {
-        if (active) setQrSvgMarkup(svg);
+      QRCode.toString(permanentUrl, {
+        type: 'svg',
+        margin: 2,
+        color: { dark: '#0f172a', light: '#ffffff' },
       })
-      .catch(() => {});
+        .then((svg) => {
+          if (active) setQrSvgMarkup(svg);
+        })
+        .catch(() => {});
+    });
 
     return () => {
       active = false;
     };
-  }, [card?.id]);
+  }, [card?.id, activeTab]);
 
   useEffect(() => {
     if (!isAdmin || activeTab !== 'admin') return;
@@ -447,30 +576,90 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     setTimeout(() => setStatusMessage(''), 2500);
   };
 
-  const handleGoogleSignIn = async () => {
+  const handleGoogleSignIn = async (hintEmail?: string) => {
+    if (authBusy) return;
     setAuthError('');
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setAuthError(
+        lang === 'ar'
+          ? 'لا يوجد اتصال بالإنترنت حالياً. يرجى التحقق من الشبكة ثم المحاولة مرة أخرى.'
+          : 'You appear to be offline. Please check your internet connection and try again.'
+      );
+      return;
+    }
+    const cleanHint = typeof hintEmail === 'string' && hintEmail.trim() ? hintEmail.trim() : null;
+    setAuthBusy(true);
+    setAuthHintEmail(cleanHint);
     try {
-      const result = await signInWithPopup(auth, googleProvider);
+      const provider = cleanHint ? createQuickGoogleProvider(cleanHint) : googleProvider;
+      const result = await signInWithPopup(auth, provider);
       if (!result.user.emailVerified) {
         setAuthError(t.verifyEmailError);
         await signOut(auth);
+      } else {
+        setSavedLogins(saveGoogleLogin(result.user));
       }
     } catch (err) {
-      console.error('Sign in failed:', err);
+      if (auth.currentUser?.emailVerified) {
+        setSavedLogins(saveGoogleLogin(auth.currentUser));
+        return;
+      }
       const code = (err as { code?: string })?.code;
+      if (
+        code === 'auth/network-request-failed' ||
+        code === 'auth/popup-closed-by-user' ||
+        code === 'auth/cancelled-popup-request' ||
+        code === 'auth/popup-blocked'
+      ) {
+        console.warn('Google sign-in interrupted:', code);
+      } else {
+        console.warn('Sign in failed:', err);
+      }
+
       if (code === 'auth/unauthorized-domain') {
         setAuthError(
           lang === 'ar'
             ? 'هذا النطاق غير مضاف في النطاقات المصرح بها (Authorized Domains) في Firebase Authentication.'
             : 'This domain is not listed in Firebase Authentication Authorized Domains.'
         );
+      } else if (code === 'auth/network-request-failed') {
+        setAuthError(
+          lang === 'ar'
+            ? 'تعذر الاتصال بخدمة تسجيل الدخول عبر Google. تأكد من استقرار الإنترنت أو عدم حجب النوافذ المنبثقة أو خدمات Google (مثل VPN أو مانع الإعلانات) ثم أعد المحاولة.'
+            : 'Network error while connecting to Google Sign-In. Please check your connection or disable any VPN/ad-blocker blocking Google Auth and try again.'
+        );
+      } else if (code === 'auth/popup-blocked') {
+        setAuthError(
+          lang === 'ar'
+            ? 'تم حظر نافذة تسجيل الدخول المنبثقة من المتصفح. يرجى السماح بالنوافذ المنبثقة لهذا الموقع ثم إعادة المحاولة.'
+            : 'The sign-in popup was blocked by your browser. Please allow popups for this site and try again.'
+        );
+      } else if (
+        code === 'auth/popup-closed-by-user' ||
+        code === 'auth/cancelled-popup-request'
+      ) {
+        setAuthError(
+          lang === 'ar'
+            ? 'تم إغلاق نافذة تسجيل الدخول قبل إتمام العملية. اضغط على الزر للمحاولة مرة أخرى.'
+            : 'The sign-in window was closed before completing login. Click the button to try again.'
+        );
       } else {
         setAuthError(t.authError);
       }
+    } finally {
+      setAuthBusy(false);
+      setAuthHintEmail(null);
     }
   };
 
+  const handleRemoveSavedLogin = (uidOrEmail: string) => {
+    setSavedLogins(removeSavedGoogleLogin(uidOrEmail));
+  };
+
   const handleSignOut = async () => {
+    if (user?.uid) {
+      clearOwnerWorkspaceCache(user.uid);
+    }
     await signOut(auth);
     setCard(null);
     setLinks([]);
@@ -944,6 +1133,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     setCard({ ...card, enabledProducts: next });
     try {
       await updateCardAddons(card.id, { enabledProducts: next });
+      if (!exists) {
+        if (productId === 'services_storefront' && services.length === 0) {
+          void fetchOwnerServices(card.id).then(setServices).catch(() => {});
+        } else if (productId === 'team_cards' && teamMembers.length === 0) {
+          void fetchOwnerTeamMembers(card.id).then(setTeamMembers).catch(() => {});
+        } else if (productId === 'referral_rewards' && referrals.length === 0) {
+          void fetchOwnerReferrals(card.id).then(setReferrals).catch(() => {});
+        }
+      }
       invalidateAllCardCaches();
       showToast(t.saved);
     } catch (err) {
@@ -953,7 +1151,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   };
 
   const handleUpdateAddons = async (
-    updates: Partial<{ companyName: string; workHours: string }>
+    updates: Partial<{
+      companyName: string;
+      workHours: string;
+      intlCallNumber: string;
+      intlCallNote: string;
+    }>
   ) => {
     if (!card) return;
     const prevCard = card;
@@ -1125,11 +1328,25 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   // Auth loading state
   if (!authReady || loading) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center px-4">
-        <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
-          <div className="h-6 w-40 bg-slate-200 rounded animate-pulse mx-auto" />
-          <div className="h-4 w-64 bg-slate-100 rounded animate-pulse mx-auto" />
-          <div className="h-11 w-full bg-slate-200 rounded-xl animate-pulse" />
+      <div className="min-h-screen bg-slate-50 flex flex-col">
+        <header className="w-full bg-white border-b border-slate-200">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
+            <span className="text-lg font-bold text-slate-900">{t.brand}</span>
+            <span className="text-xs font-medium text-slate-500">{t.dashboard}</span>
+          </div>
+        </header>
+        <div className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 flex flex-col lg:flex-row gap-6">
+          <div className="w-full lg:w-60 shrink-0 bg-white border border-slate-200 rounded-2xl p-3 space-y-2">
+            <div className="h-10 bg-slate-100 rounded-xl animate-pulse" />
+            <div className="h-10 bg-slate-100 rounded-xl animate-pulse" />
+            <div className="h-10 bg-slate-100 rounded-xl animate-pulse" />
+          </div>
+          <div className="flex-1 bg-white border border-slate-200 rounded-2xl p-6 flex flex-col items-center justify-center min-h-[260px] gap-3">
+            <div className="w-8 h-8 rounded-full border-2 border-slate-200 border-t-slate-900 animate-spin" />
+            <p className="text-sm font-semibold text-slate-700">
+              {lang === 'ar' ? 'جاري تحميل لوحة التحكم...' : 'Loading Dashboard...'}
+            </p>
+          </div>
         </div>
       </div>
     );
@@ -1251,10 +1468,98 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </div>
             )}
 
+            {savedLogins.length > 0 && (
+              <div className="mb-5 text-start">
+                <div className="mb-2.5">
+                  <h2 className="text-xs font-bold text-slate-800">
+                    {t.savedQuickLoginsTitle}
+                  </h2>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    {t.savedQuickLoginsDesc}
+                  </p>
+                </div>
+                <div className="space-y-2">
+                  {savedLogins.map((acc) => {
+                    const isThisBusy = authBusy && authHintEmail === acc.email;
+                    const initials = acc.displayName
+                      .split(/\s+/)
+                      .slice(0, 2)
+                      .map((p) => p[0] || '')
+                      .join('')
+                      .toUpperCase();
+                    return (
+                      <div
+                        key={acc.uid}
+                        className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50/70 p-2 hover:border-slate-300 transition-colors"
+                      >
+                        <button
+                          type="button"
+                          disabled={authBusy}
+                          onClick={() => void handleGoogleSignIn(acc.email)}
+                          className="flex-1 min-w-0 min-h-[44px] flex items-center gap-3 px-1.5 py-1 rounded-xl text-start hover:bg-white/90 disabled:opacity-60 transition-colors cursor-pointer"
+                        >
+                          <div className="w-10 h-10 rounded-full overflow-hidden border border-slate-200 bg-white flex items-center justify-center shrink-0">
+                            {acc.photoURL && !failedSavedAvatars[acc.uid] ? (
+                              <img
+                                src={acc.photoURL}
+                                alt={acc.displayName}
+                                referrerPolicy="no-referrer"
+                                onError={() =>
+                                  setFailedSavedAvatars((prev) => ({
+                                    ...prev,
+                                    [acc.uid]: true,
+                                  }))
+                                }
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <span className="text-xs font-bold text-slate-700">
+                                {initials || 'G'}
+                              </span>
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="text-sm font-bold text-slate-900 truncate">
+                              {acc.displayName}
+                            </div>
+                            <div
+                              className="text-[11px] font-mono-tabular text-slate-500 truncate"
+                              dir="ltr"
+                            >
+                              {acc.email}
+                            </div>
+                          </div>
+                          <span className="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-semibold whitespace-nowrap shrink-0">
+                            {isThisBusy ? t.saving : t.quickSignInBtn}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={authBusy}
+                          onClick={() => handleRemoveSavedLogin(acc.uid)}
+                          aria-label={`${t.removeSavedLoginAria}: ${acc.email}`}
+                          title={t.removeSavedLoginAria}
+                          className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 hover:text-red-600 hover:border-red-200 hover:bg-red-50 disabled:opacity-50 transition-colors cursor-pointer shrink-0"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             <button
               type="button"
-              onClick={handleGoogleSignIn}
-              className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold flex items-center justify-center gap-3 transition-colors cursor-pointer"
+              disabled={authBusy}
+              onClick={() => void handleGoogleSignIn()}
+              className={`w-full min-h-[48px] px-5 py-3 rounded-xl text-sm font-semibold flex items-center justify-center gap-3 transition-colors cursor-pointer disabled:opacity-60 ${
+                savedLogins.length > 0
+                  ? 'border border-slate-300 bg-white hover:bg-slate-50 text-slate-800'
+                  : 'bg-slate-900 hover:bg-slate-800 text-white'
+              }`}
             >
               <svg className="w-5 h-5" viewBox="0 0 24 24" aria-hidden="true">
                 <path
@@ -1274,7 +1579,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   d="M12 24c3.2 0 6-1.1 8-2.9l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3.1 0-5.8-2.1-6.7-5l-3.7 2.8C3.5 21.4 7.4 24 12 24z"
                 />
               </svg>
-              <span>{t.signInGoogle}</span>
+              <span>
+                {authBusy && !authHintEmail
+                  ? t.saving
+                  : savedLogins.length > 0
+                    ? t.signInAnotherGoogle
+                    : t.signInGoogle}
+              </span>
             </button>
           </div>
         </main>
@@ -1665,7 +1976,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   </button>
                 </div>
 
-                {links.length === 0 ? (
+                {linksLoading && links.length === 0 ? (
+                  <div className="space-y-2.5">
+                    <div className="h-16 bg-slate-100 rounded-xl animate-pulse" />
+                    <div className="h-16 bg-slate-100 rounded-xl animate-pulse" />
+                    <div className="h-16 bg-slate-100 rounded-xl animate-pulse" />
+                  </div>
+                ) : links.length === 0 ? (
                   <div className="border border-dashed border-slate-300 rounded-2xl p-10 text-center">
                     <p className="text-sm text-slate-600 mb-4">{t.noLinksYet}</p>
                     <button
@@ -1854,27 +2171,37 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
             {/* TAB 1B: SERVICES & PRODUCTS HUB */}
             {activeTab === 'products' && (
-              <ProductsHubTab
-                card={card}
-                lang={lang}
-                isAdmin={isAdmin}
-                catalogOverrides={catalogOverrides}
-                services={services}
-                leads={leads}
-                teamMembers={teamMembers}
-                referrals={referrals}
-                verificationBusy={verificationBusy}
-                verificationNotice={verificationNotice}
-                onRequestVerification={handleRequestVerification}
-                onToggleProduct={handleToggleProduct}
-                onUpdateAddons={handleUpdateAddons}
-                onAddService={handleAddService}
-                onToggleServiceActive={handleToggleServiceActive}
-                onDeleteService={handleDeleteService}
-                onDeleteLead={handleDeleteLead}
-                onAddTeamMember={handleAddTeamMember}
-                onDeleteTeamMember={handleDeleteTeamMember}
-              />
+              <Suspense
+                fallback={
+                  <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-3">
+                    <div className="h-6 w-48 bg-slate-100 rounded animate-pulse" />
+                    <div className="h-24 bg-slate-100 rounded-xl animate-pulse" />
+                    <div className="h-24 bg-slate-100 rounded-xl animate-pulse" />
+                  </div>
+                }
+              >
+                <ProductsHubTab
+                  card={card}
+                  lang={lang}
+                  isAdmin={isAdmin}
+                  catalogOverrides={catalogOverrides}
+                  services={services}
+                  leads={leads}
+                  teamMembers={teamMembers}
+                  referrals={referrals}
+                  verificationBusy={verificationBusy}
+                  verificationNotice={verificationNotice}
+                  onRequestVerification={handleRequestVerification}
+                  onToggleProduct={handleToggleProduct}
+                  onUpdateAddons={handleUpdateAddons}
+                  onAddService={handleAddService}
+                  onToggleServiceActive={handleToggleServiceActive}
+                  onDeleteService={handleDeleteService}
+                  onDeleteLead={handleDeleteLead}
+                  onAddTeamMember={handleAddTeamMember}
+                  onDeleteTeamMember={handleDeleteTeamMember}
+                />
+              </Suspense>
             )}
 
             {/* TAB 1C: INBOX (ALL MEMBERS & ADMIN) */}

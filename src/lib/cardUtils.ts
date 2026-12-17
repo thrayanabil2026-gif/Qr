@@ -8,6 +8,27 @@ import {
 
 export const DEFAULT_AVATAR_PATH = '';
 export const BRANDED_SITE_ORIGIN = 'https://qr.zadtoo.com';
+export const ZADTOO_CALL_BASE_URL = 'https://zadtoo.com/call';
+
+export function buildZadtooCallSetupHref(cardSlug?: string): string {
+  const params = new URLSearchParams({ source: 'qr.zadtoo' });
+  if (cardSlug?.trim()) {
+    params.set('card', cardSlug.trim());
+  }
+  return `${ZADTOO_CALL_BASE_URL}?${params.toString()}`;
+}
+
+export function buildZadtooCallHref(phoneNumber?: string, cardSlug?: string): string {
+  const params = new URLSearchParams({ source: 'qr.zadtoo' });
+  const cleaned = (phoneNumber || '').trim().replace(/[^\d+]/g, '');
+  if (cleaned) {
+    params.set('to', cleaned);
+  }
+  if (cardSlug?.trim()) {
+    params.set('card', cardSlug.trim());
+  }
+  return `${ZADTOO_CALL_BASE_URL}?${params.toString()}`;
+}
 
 export function isPaymentOrWalletType(type: LinkType): boolean {
   return type === 'instapay' || type === 'wallet' || type === 'usdt' || type === 'payment';
@@ -240,6 +261,13 @@ export function generateVCardAndDownload(
         lines.push(`URL:${href}`);
       }
     }
+  }
+
+  if (
+    card.enabledProducts?.includes('intl_call_number') &&
+    card.intlCallNumber?.trim()
+  ) {
+    lines.push(`TEL;TYPE=WORK,VOICE:${card.intlCallNumber.trim()}`);
   }
 
   lines.push(`URL:${getBrandedSlugUrl(card.slug)}`);

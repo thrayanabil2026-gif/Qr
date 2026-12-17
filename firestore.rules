@@ -93,6 +93,7 @@ service cloud.firestore {
           'isPublished', 'viewsCount', 'totalClicks', 'likesCount', 'leadsCount',
           'isVerified', 'verificationStatus', 'verificationRequestedAt', 'isAdminCard',
           'enabledProducts', 'referredBy', 'companyName', 'workHours',
+          'intlCallNumber', 'intlCallNote',
           'createdAt', 'updatedAt'
         ])
         && isValidId(data.ownerId)
@@ -122,12 +123,15 @@ service cloud.firestore {
           && data.enabledProducts.size() <= 10
           && data.enabledProducts.hasOnly([
             'services_storefront', 'qr_wallpaper_nfc', 'referral_rewards',
-            'team_cards', 'lead_capture', 'business_hours', 'gold_verification'
+            'team_cards', 'lead_capture', 'business_hours', 'gold_verification',
+            'intl_call_number'
           ])
         ))
         && (!('referredBy' in data) || (data.referredBy is string && data.referredBy.size() <= 40))
         && (!('companyName' in data) || (data.companyName is string && data.companyName.size() <= 120))
         && (!('workHours' in data) || (data.workHours is string && data.workHours.size() <= 240))
+        && (!('intlCallNumber' in data) || (data.intlCallNumber is string && data.intlCallNumber.size() <= 40))
+        && (!('intlCallNote' in data) || (data.intlCallNote is string && data.intlCallNote.size() <= 120))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -169,7 +173,8 @@ service cloud.firestore {
     function isValidProductId(pid) {
       return pid in [
         'services_storefront', 'qr_wallpaper_nfc', 'referral_rewards',
-        'team_cards', 'lead_capture', 'business_hours', 'gold_verification'
+        'team_cards', 'lead_capture', 'business_hours', 'gold_verification',
+        'intl_call_number'
       ];
     }
 
@@ -292,7 +297,8 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'slug', 'fullName', 'fullNameEn', 'jobTitle', 'jobTitleEn',
             'bio', 'bioEn', 'avatarUrl', 'businessCardImageUrl', 'defaultTheme', 'layoutStyle',
-            'defaultLang', 'isPublished', 'enabledProducts', 'companyName', 'workHours', 'updatedAt'
+            'defaultLang', 'isPublished', 'enabledProducts', 'companyName', 'workHours',
+            'intlCallNumber', 'intlCallNote', 'updatedAt'
           ])
           && (
             incoming().slug == existing().slug ||
