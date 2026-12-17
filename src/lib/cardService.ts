@@ -162,7 +162,10 @@ export async function fetchPublicCardById(
               where('isActive', '==', true),
               limit(50)
             )
-          ).catch(() => null)
+          ).catch((err) => {
+            console.warn('Public services query failed:', err);
+            return null;
+          })
         : Promise.resolve(null),
       shouldFetchTeam
         ? getDocs(
@@ -171,7 +174,10 @@ export async function fetchPublicCardById(
               where('isActive', '==', true),
               limit(50)
             )
-          ).catch(() => null)
+          ).catch((err) => {
+            console.warn('Public team query failed:', err);
+            return null;
+          })
         : Promise.resolve(null),
     ]);
 

@@ -90,6 +90,7 @@ import {
   getCustomSlugUrl,
   getMembershipDays,
   getPermanentCardUrl,
+  invalidateAllCardCaches,
   isCardGoldVerified,
   isPaymentOrWalletType,
   normalizeSlug,
@@ -113,6 +114,7 @@ interface DashboardViewProps {
   lang: LangCode;
   onToggleLang: () => void;
   inviteRef?: string | null;
+  initialTab?: DashboardTab;
   onNavigateCard?: (slug: string) => void;
   onExitDashboard: (targetSlug?: string) => void;
 }
@@ -127,6 +129,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   lang,
   onToggleLang,
   inviteRef,
+  initialTab,
   onNavigateCard,
   onExitDashboard,
 }) => {
@@ -136,7 +139,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [authError, setAuthError] = useState<string>('');
   const [card, setCard] = useState<BusinessCard | null>(null);
   const [links, setLinks] = useState<CardLink[]>([]);
-  const [activeTab, setActiveTab] = useState<DashboardTab>('links');
+  const [activeTab, setActiveTab] = useState<DashboardTab>(initialTab || 'links');
+
+  useEffect(() => {
+    if (initialTab) {
+      setActiveTab(initialTab);
+    }
+  }, [initialTab]);
   const [statusMessage, setStatusMessage] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState<string>('');
 
@@ -405,7 +414,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       }
     } catch (err) {
       console.error('Sign in failed:', err);
-      setAuthError(t.authError);
+      const code = (err as { code?: string })?.code;
+      if (code === 'auth/unauthorized-domain') {
+        setAuthError(
+          lang === 'ar'
+            ? 'هذا النطاق غير مضاف في النطاقات المصرح بها (Authorized Domains) في Firebase Authentication.'
+            : 'This domain is not listed in Firebase Authentication Authorized Domains.'
+        );
+      } else {
+        setAuthError(t.authError);
+      }
     }
   };
 
@@ -558,6 +576,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       setCard(updatedCard);
       setDraftSlug(cleanSlug);
       setPreviewTheme(draftTheme);
+      invalidateAllCardCaches();
       showToast(t.saved);
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Failed to update profile');
@@ -676,6 +695,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         setLinks((prev) => sortCardLinks([...prev, created]));
       }
       setLinkModalOpen(false);
+      invalidateAllCardCaches();
       showToast(t.saved);
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Failed to save link');
@@ -692,6 +712,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     );
     try {
       await updateCardLink(card.id, item.id, { isActive: nextActive });
+      invalidateAllCardCaches();
     } catch (err) {
       setLinks((prev) =>
         prev.map((l) => (l.id === item.id ? { ...l, isActive: item.isActive } : l))
@@ -711,6 +732,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     try {
       await updateCardLink(card.id, item.id, { pinPosition: nextPin });
       await reorderCardLinks(card.id, updated);
+      invalidateAllCardCaches();
       showToast(t.saved);
     } catch (err) {
       setLinks(prevLinks);
@@ -728,6 +750,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       if (filtered.length > 0) {
         await reorderCardLinks(card.id, filtered);
       }
+      invalidateAllCardCaches();
       showToast(t.saved);
     } catch (err) {
       setLinks(prevLinks);
@@ -746,6 +769,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     setLinks(normalized);
     try {
       await reorderCardLinks(card.id, normalized);
+      invalidateAllCardCaches();
       showToast(t.saved);
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Failed to reorder links');
@@ -796,6 +820,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         setCard({ ...card, isPublished: next });
         setDraftPublished(next);
       }
+      invalidateAllCardCaches();
       showToast(t.saved);
     } catch (err) {
       setAdminCards((prev) =>
@@ -813,6 +838,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       await requestCardVerification(card.id);
       setCard({ ...card, verificationStatus: 'pending' });
       setVerificationNotice(true);
+      invalidateAllCardCaches();
       showToast(t.verificationSentMsg);
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Failed to send verification request');
@@ -839,6 +865,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       if (card && card.id === target.id) {
         setCard({ ...card, isVerified: nextVerified, verificationStatus: status });
       }
+      invalidateAllCardCaches();
       showToast(t.saved);
     } catch (err) {
       setAdminCards(prevList);
@@ -855,6 +882,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         setCard(null);
         setLinks([]);
       }
+      invalidateAllCardCaches();
       showToast(t.saved);
     } catch (err) {
       setAdminCards(prevList);
@@ -873,6 +901,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     setCard({ ...card, enabledProducts: next });
     try {
       await updateCardAddons(card.id, { enabledProducts: next });
+      invalidateAllCardCaches();
       showToast(t.saved);
     } catch (err) {
       setCard({ ...card, enabledProducts: prev });
@@ -888,6 +917,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     setCard({ ...card, ...updates });
     try {
       await updateCardAddons(card.id, updates);
+      invalidateAllCardCaches();
       showToast(t.saved);
     } catch (err) {
       setCard(prevCard);
@@ -911,6 +941,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         sortOrder: services.length,
       });
       setServices((prev) => [...prev, created]);
+      invalidateAllCardCaches();
       showToast(t.saved);
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Failed to add service');
@@ -925,6 +956,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     );
     try {
       await updateCardService(card.id, svc.id, { isActive: nextActive });
+      invalidateAllCardCaches();
       showToast(t.saved);
     } catch (err) {
       setServices((prev) =>
@@ -940,6 +972,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     setServices((prev) => prev.filter((s) => s.id !== serviceId));
     try {
       await deleteCardService(card.id, serviceId);
+      invalidateAllCardCaches();
       showToast(t.saved);
     } catch (err) {
       setServices(prevList);
@@ -972,6 +1005,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         sortOrder: teamMembers.length,
       });
       setTeamMembers((prev) => [...prev, created]);
+      invalidateAllCardCaches();
       showToast(t.saved);
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Failed to add team member');
@@ -984,6 +1018,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     setTeamMembers((prev) => prev.filter((m) => m.id !== memberId));
     try {
       await deleteCardTeamMember(card.id, memberId);
+      invalidateAllCardCaches();
       showToast(t.saved);
     } catch (err) {
       setTeamMembers(prevList);
@@ -999,6 +1034,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     setCatalogOverrides((prev) => ({ ...prev, [productId]: nextEnabled }));
     try {
       await adminSetCatalogProductEnabled(productId, nextEnabled);
+      invalidateAllCardCaches();
       showToast(t.saved);
     } catch (err) {
       setCatalogOverrides(prevMap);

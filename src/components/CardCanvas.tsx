@@ -340,15 +340,26 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
     [teamMembers]
   );
 
-  const showHours =
-    isCardProductActive(card.enabledProducts, 'business_hours', catalogOverrides) &&
-    Boolean(card.workHours?.trim());
-  const showServices =
-    isCardProductActive(card.enabledProducts, 'services_storefront', catalogOverrides) &&
-    activeServices.length > 0;
+  const isHoursEnabled = isCardProductActive(
+    card.enabledProducts,
+    'business_hours',
+    catalogOverrides
+  );
+  const isServicesEnabled = isCardProductActive(
+    card.enabledProducts,
+    'services_storefront',
+    catalogOverrides
+  );
+  const isTeamEnabled = isCardProductActive(
+    card.enabledProducts,
+    'team_cards',
+    catalogOverrides
+  );
+
+  const showHours = isHoursEnabled && (Boolean(card.workHours?.trim()) || isPreview);
+  const showServices = isServicesEnabled && (activeServices.length > 0 || isPreview);
   const showTeam =
-    isCardProductActive(card.enabledProducts, 'team_cards', catalogOverrides) &&
-    (Boolean(card.companyName?.trim()) || activeTeam.length > 0);
+    isTeamEnabled && (Boolean(card.companyName?.trim()) || activeTeam.length > 0 || isPreview);
   const showLeadCapture = isCardProductActive(
     card.enabledProducts,
     'lead_capture',
@@ -860,7 +871,11 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
                   {t.workHoursLabel}
                 </div>
                 <div className={`text-xs leading-relaxed mt-0.5 whitespace-pre-line ${theme.mutedTextClass}`}>
-                  {card.workHours}
+                  {card.workHours?.trim()
+                    ? card.workHours
+                    : lang === 'ar'
+                      ? 'أضف ساعات العمل من لوحة «الخدمات والمنتجات» لتظهر هنا.'
+                      : 'Add your work hours in Services & Products to display them here.'}
                 </div>
               </div>
             </div>
@@ -875,6 +890,19 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
                   {t.servicesSectionTitle}
                 </h2>
               </div>
+              {activeServices.length === 0 ? (
+                <div
+                  className={`p-3.5 rounded-2xl border text-xs leading-relaxed ${
+                    theme.isDark
+                      ? 'border-zinc-800 bg-zinc-950/50 text-zinc-400'
+                      : 'border-dashed border-slate-300 bg-slate-50/70 text-slate-600'
+                  }`}
+                >
+                  {lang === 'ar'
+                    ? 'قسم الخدمات والمنتجات مفعّل — أضف أول خدمة أو منتج من لوحة التحكم ليظهر للزوار هنا.'
+                    : 'Services storefront enabled — add your first service or product in the workspace below to show it to visitors.'}
+                </div>
+              ) : (
               <div className="space-y-2.5">
                 {activeServices.map((svc) => {
                   const svcTitle =
@@ -932,6 +960,7 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
                   );
                 })}
               </div>
+              )}
             </div>
           )}
 
@@ -944,6 +973,19 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
                   {card.companyName?.trim() || t.teamSectionTitle}
                 </h2>
               </div>
+              {!card.companyName?.trim() && activeTeam.length === 0 && (
+                <div
+                  className={`p-3.5 rounded-2xl border text-xs leading-relaxed ${
+                    theme.isDark
+                      ? 'border-zinc-800 bg-zinc-950/50 text-zinc-400'
+                      : 'border-dashed border-slate-300 bg-slate-50/70 text-slate-600'
+                  }`}
+                >
+                  {lang === 'ar'
+                    ? 'قسم الفريق والشركة مفعّل — أضف اسم الشركة أو أعضاء الفريق ليظهروا هنا.'
+                    : 'Team directory enabled — add your company name or team members to display them here.'}
+                </div>
+              )}
               {card.companyName?.trim() && activeTeam.length === 0 && (
                 <div
                   className={`p-3.5 rounded-2xl border flex items-center gap-3 ${

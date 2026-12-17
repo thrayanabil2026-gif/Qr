@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import {
   Award,
@@ -155,6 +155,7 @@ export const ProductsHubTab: React.FC<ProductsHubTabProps> = ({
   const [wallpaperDataUrl, setWallpaperDataUrl] = useState('');
   const [generatingWallpaper, setGeneratingWallpaper] = useState(false);
   const [copiedToken, setCopiedToken] = useState<string | null>(null);
+  const workspaceRefs = useRef<Partial<Record<CatalogProductId, HTMLDivElement | null>>>({});
 
   useEffect(() => {
     setCompanyDraft(card.companyName || '');
@@ -229,9 +230,18 @@ export const ProductsHubTab: React.FC<ProductsHubTabProps> = ({
   };
 
   const handleToggle = async (productId: CatalogProductId) => {
+    const wasEnabled = enabledProducts.includes(productId);
     setTogglingId(productId);
     try {
       await onToggleProduct(productId);
+      if (!wasEnabled) {
+        window.setTimeout(() => {
+          workspaceRefs.current[productId]?.scrollIntoView({
+            behavior: 'smooth',
+            block: 'nearest',
+          });
+        }, 120);
+      }
     } finally {
       setTogglingId(null);
     }
@@ -549,13 +559,25 @@ export const ProductsHubTab: React.FC<ProductsHubTabProps> = ({
 
         {/* Workspace 1: Services & Products Storefront */}
         {isServicesActive && (
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-5">
+          <div
+            ref={(el) => {
+              workspaceRefs.current.services_storefront = el;
+            }}
+            className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-5"
+          >
             <div className="flex items-center gap-2.5">
               <span className="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
                 <ShoppingBag className="w-4 h-4" />
               </span>
               <h4 className="text-base font-bold text-slate-900">{t.servicesSectionTitle}</h4>
             </div>
+            {services.length === 0 && (
+              <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-900">
+                {lang === 'ar'
+                  ? 'المنتج مفعّل الآن! أضف خدمة أو منتجاً واحداً على الأقل أدناه ليظهر هذا القسم للزوار على بطاقتك الرئيسية.'
+                  : 'Storefront active! Add at least one service or product below to display this section on your public card.'}
+              </div>
+            )}
 
             <form
               onSubmit={handleServiceSubmit}
@@ -727,7 +749,12 @@ export const ProductsHubTab: React.FC<ProductsHubTabProps> = ({
 
         {/* Workspace 2: QR Lockscreen Wallpaper & NFC */}
         {isWallpaperActive && (
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4">
+          <div
+            ref={(el) => {
+              workspaceRefs.current.qr_wallpaper_nfc = el;
+            }}
+            className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4"
+          >
             <div className="flex items-center gap-2.5">
               <span className="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
                 <Smartphone className="w-4 h-4" />
@@ -800,7 +827,12 @@ export const ProductsHubTab: React.FC<ProductsHubTabProps> = ({
 
         {/* Workspace 3: Referral Tracker & Rewards */}
         {isReferralsActive && (
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4">
+          <div
+            ref={(el) => {
+              workspaceRefs.current.referral_rewards = el;
+            }}
+            className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4"
+          >
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <div className="flex items-center gap-2.5">
                 <span className="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
@@ -867,7 +899,12 @@ export const ProductsHubTab: React.FC<ProductsHubTabProps> = ({
 
         {/* Workspace 4: Team & Company Directory */}
         {isTeamActive && (
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-5">
+          <div
+            ref={(el) => {
+              workspaceRefs.current.team_cards = el;
+            }}
+            className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-5"
+          >
             <div className="flex items-center gap-2.5">
               <span className="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
                 <Users className="w-4 h-4" />
@@ -987,7 +1024,12 @@ export const ProductsHubTab: React.FC<ProductsHubTabProps> = ({
 
         {/* Workspace 5: Visitor Leads Inbox */}
         {isLeadsActive && (
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4">
+          <div
+            ref={(el) => {
+              workspaceRefs.current.lead_capture = el;
+            }}
+            className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4"
+          >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 <span className="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
@@ -1066,7 +1108,12 @@ export const ProductsHubTab: React.FC<ProductsHubTabProps> = ({
 
         {/* Workspace 6: Business Hours */}
         {isHoursActive && (
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4">
+          <div
+            ref={(el) => {
+              workspaceRefs.current.business_hours = el;
+            }}
+            className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4"
+          >
             <div className="flex items-center gap-2.5">
               <span className="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
                 <Clock className="w-4 h-4" />
@@ -1096,7 +1143,12 @@ export const ProductsHubTab: React.FC<ProductsHubTabProps> = ({
 
         {/* Workspace 7: Gold Account Verification */}
         {isVerificationActive && (
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4">
+          <div
+            ref={(el) => {
+              workspaceRefs.current.gold_verification = el;
+            }}
+            className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4"
+          >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-start gap-3">
                 <span className="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center shrink-0">

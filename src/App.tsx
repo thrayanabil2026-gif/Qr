@@ -141,7 +141,8 @@ type RouteState =
   | { kind: 'slug'; slug: string };
 
 function parseRoute(pathname: string): RouteState {
-  const clean = pathname.replace(/\/+$/, '') || '/';
+  const pathOnly = pathname.split('?')[0] || '/';
+  const clean = pathOnly.replace(/\/+$/, '') || '/';
   if (clean === '/') return { kind: 'home' };
   if (clean === '/dashboard' || clean === '/admin' || clean === '/login') {
     return { kind: 'dashboard' };
@@ -157,10 +158,32 @@ function parseRoute(pathname: string): RouteState {
   return { kind: 'home' };
 }
 
+function extractTabParam(search: string): 'links' | 'products' | 'appearance' | 'qr' | 'overview' | 'admin' | null {
+  try {
+    const raw = new URLSearchParams(search).get('tab');
+    if (
+      raw === 'links' ||
+      raw === 'products' ||
+      raw === 'appearance' ||
+      raw === 'qr' ||
+      raw === 'overview' ||
+      raw === 'admin'
+    ) {
+      return raw;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export default function App() {
   const [route, setRoute] = useState<RouteState>(() =>
     parseRoute(window.location.pathname)
   );
+  const [dashboardTabParam, setDashboardTabParam] = useState<
+    'links' | 'products' | 'appearance' | 'qr' | 'overview' | 'admin' | null
+  >(() => extractTabParam(window.location.search));
   const [inviteRef, setInviteRef] = useState<string | null>(() =>
     getInitialInviteRef()
   );
@@ -210,6 +233,7 @@ export default function App() {
   useEffect(() => {
     const onPopState = () => {
       setRoute(parseRoute(window.location.pathname));
+      setDashboardTabParam(extractTabParam(window.location.search));
       const nextRef = extractInviteRef(window.location.search);
       if (nextRef) {
         setInviteRef(nextRef);
@@ -224,10 +248,17 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  const navigate = (path: string, refSlug?: string) => {
-    const targetUrl = refSlug
-      ? `${path}${path.includes('?') ? '&' : '?'}ref=${encodeURIComponent(refSlug)}`
-      : path;
+  const navigate = (
+    path: string,
+    refSlug?: string,
+    tab?: 'links' | 'products' | 'appearance' | 'qr' | 'overview' | 'admin'
+  ) => {
+    const params = new URLSearchParams();
+    if (refSlug) params.set('ref', refSlug);
+    if (tab) params.set('tab', tab);
+    const queryStr = params.toString();
+    const basePath = path.split('?')[0] || '/';
+    const targetUrl = queryStr ? `${basePath}?${queryStr}` : basePath;
     const currentFull = `${window.location.pathname}${window.location.search}`;
     if (currentFull !== targetUrl) {
       window.history.pushState({}, '', targetUrl);
@@ -243,13 +274,15 @@ export default function App() {
         }
       }
     }
-    setRoute(parseRoute(path));
+    setDashboardTabParam(tab || null);
+    setRoute(parseRoute(basePath));
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // Purge any old v1 cache and fetch global product visibility overrides once
+  // Purge any old v1 cache and refresh global product visibility overrides whenever viewing public pages
   useEffect(() => {
     purgeLegacyCardCache();
+    if (route.kind === 'dashboard') return;
     let cancelled = false;
     void fetchCatalogProductOverrides().then((map) => {
       if (!cancelled) setCatalogOverrides(map);
@@ -257,7 +290,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [route]);
 
   // Load Public Card for Home / Slug / Permanent CardId with instant v2 cache
   useEffect(() => {
@@ -386,6 +419,7 @@ export default function App() {
           lang={lang}
           onToggleLang={toggleLang}
           inviteRef={inviteRef}
+          initialTab={dashboardTabParam || undefined}
           onNavigateCard={(slug) => navigate(`/${slug}`)}
           onExitDashboard={(targetSlug) => {
             navigate(targetSlug ? `/${targetSlug}` : '/');
@@ -449,8 +483,8 @@ export default function App() {
       onToggleLang={toggleLang}
       inviteRef={inviteRef}
       onNavigateCard={(slug) => navigate(`/${slug}`)}
-      onNavigateDashboard={(refSlug) =>
-        navigate('/dashboard', refSlug || publicCard.slug)
+      onNavigateDashboard={(refSlug, tab) =>
+        navigate('/dashboard', refSlug || publicCard.slug, tab)
       }
       isSignedIn={Boolean(user)}
       isDemo={isDemo}

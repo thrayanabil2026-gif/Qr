@@ -168,6 +168,21 @@ export function markCardLiked(cardId: string): void {
   }
 }
 
+export function invalidateAllCardCaches(): void {
+  try {
+    const keysToDelete: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && (k.startsWith('zadtoo_card_cache_v1_') || k.startsWith('zadtoo_card_cache_v2_'))) {
+        keysToDelete.push(k);
+      }
+    }
+    keysToDelete.forEach((k) => localStorage.removeItem(k));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function buildInviteWhatsAppHref(
   inviterName: string,
   shareUrl: string,
