@@ -43,6 +43,12 @@ import {
   sortCardLinks,
 } from '../lib/cardUtils';
 import { ChannelIcon } from './ChannelIcon';
+import {
+  AndroidBadgeIcon,
+  AppleBadgeIcon,
+  InstallPlatformTarget,
+  PWAInstallModal,
+} from './PWAInstallModal';
 
 interface CardCanvasProps {
   card: BusinessCard;
@@ -110,6 +116,8 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
   const [leadBusy, setLeadBusy] = useState(false);
   const [leadSent, setLeadSent] = useState(false);
   const [leadError, setLeadError] = useState('');
+  const [installModalPlatform, setInstallModalPlatform] =
+    useState<InstallPlatformTarget | null>(null);
   const colorPickerRef = useRef<HTMLDivElement>(null);
 
   const isAdminCard = isAdminFeaturedCard(card);
@@ -450,12 +458,33 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
               onClick={onOpenQr}
               aria-label={t.qrCode}
               title={t.qrCode}
-              className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl transition-colors cursor-pointer ${theme.secondaryBtnClass}`}
+              className={`min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:min-w-[44px] flex items-center justify-center rounded-xl transition-colors cursor-pointer ${theme.secondaryBtnClass}`}
             >
               <QrCode className="w-5 h-5" />
             </button>
 
-            <div className="relative flex items-center gap-2" ref={colorPickerRef}>
+            <div className="relative flex items-center gap-1.5 sm:gap-2" ref={colorPickerRef}>
+              {/* Android & Apple Install Buttons next to Circular Color Picker */}
+              <button
+                type="button"
+                onClick={() => setInstallModalPlatform('android')}
+                aria-label={lang === 'ar' ? 'تثبيت على أندرويد والكمبيوتر' : 'Install on Android & Desktop'}
+                title={lang === 'ar' ? 'تثبيت على أندرويد والكمبيوتر' : 'Install on Android & Desktop'}
+                className={`min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:min-w-[44px] flex items-center justify-center rounded-xl transition-colors cursor-pointer ${theme.secondaryBtnClass}`}
+              >
+                <AndroidBadgeIcon className="w-[18px] h-[18px] text-emerald-500" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setInstallModalPlatform('apple')}
+                aria-label={lang === 'ar' ? 'تثبيت على أجهزة أبل' : 'Install on Apple'}
+                title={lang === 'ar' ? 'تثبيت على أجهزة أبل' : 'Install on Apple'}
+                className={`min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:min-w-[44px] flex items-center justify-center rounded-xl transition-colors cursor-pointer ${theme.secondaryBtnClass}`}
+              >
+                <AppleBadgeIcon className="w-[18px] h-[18px]" />
+              </button>
+
               {/* Circular Color Picker Button next to Night Mode */}
               <button
                 type="button"
@@ -463,7 +492,7 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
                 aria-expanded={colorMenuOpen}
                 aria-label={t.choosePageColor}
                 title={t.choosePageColor}
-                className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl transition-colors cursor-pointer ${theme.secondaryBtnClass}`}
+                className={`min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:min-w-[44px] flex items-center justify-center rounded-xl transition-colors cursor-pointer ${theme.secondaryBtnClass}`}
               >
                 <span
                   className="w-6 h-6 rounded-full border border-white/60 shadow-sm transition-colors duration-200"
@@ -478,7 +507,7 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
                   aria-pressed={nightMode}
                   aria-label={nightMode ? t.dayMode : t.nightMode}
                   title={nightMode ? t.dayMode : t.nightMode}
-                  className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl transition-colors cursor-pointer ${theme.secondaryBtnClass}`}
+                  className={`min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:min-w-[44px] flex items-center justify-center rounded-xl transition-colors cursor-pointer ${theme.secondaryBtnClass}`}
                 >
                   {nightMode ? (
                     <Sun className="w-5 h-5 text-amber-400" />
@@ -493,7 +522,7 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
                 onClick={onShare}
                 aria-label={t.share}
                 title={t.share}
-                className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl transition-colors cursor-pointer ${theme.secondaryBtnClass}`}
+                className={`min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:min-w-[44px] flex items-center justify-center rounded-xl transition-colors cursor-pointer ${theme.secondaryBtnClass}`}
               >
                 {shareCopied ? (
                   <Check className="w-5 h-5 text-emerald-500" />
@@ -1539,6 +1568,15 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
           </div>
         </div>
       )}
+
+      <PWAInstallModal
+        isOpen={installModalPlatform !== null}
+        initialPlatform={installModalPlatform || 'android'}
+        onClose={() => setInstallModalPlatform(null)}
+        lang={lang}
+        isDark={theme.isDark}
+        accentHex={theme.swatchHex}
+      />
     </>
   );
 };

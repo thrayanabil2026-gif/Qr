@@ -25,6 +25,7 @@ import {
   LangCode,
 } from './types/card';
 import { PublicCardView } from './components/PublicCardView';
+import { useOnlineStatus } from './hooks/usePWAInstall';
 
 const DashboardView = React.lazy(() =>
   import('./components/DashboardView').then((m) => ({ default: m.DashboardView }))
@@ -208,6 +209,8 @@ export default function App() {
   const [isDemo, setIsDemo] = useState(false);
   const [notFound, setNotFound] = useState(false);
   const [likedCards, setLikedCards] = useState<Record<string, boolean>>({});
+  const [onlineTick, setOnlineTick] = useState(0);
+  const isOnline = useOnlineStatus();
 
   // Sync document lang & RTL/LTR direction
   useEffect(() => {
@@ -245,7 +248,12 @@ export default function App() {
       }
     };
     window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
+    const onOnline = () => setOnlineTick((n) => n + 1);
+    window.addEventListener('online', onOnline);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      window.removeEventListener('online', onOnline);
+    };
   }, []);
 
   const navigate = (
@@ -395,7 +403,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [route]);
+  }, [route, onlineTick]);
 
   const toggleLang = () => setLang((prev) => (prev === 'ar' ? 'en' : 'ar'));
   const t = UI_TEXT[lang];
@@ -476,7 +484,8 @@ export default function App() {
   }
 
   return (
-    <PublicCardView
+    <>
+      <PublicCardView
       card={publicCard}
       links={publicLinks}
       lang={lang}
@@ -510,19 +519,30 @@ export default function App() {
           writeCardCache(route, updatedCard, publicLinks, publicServices, publicTeam);
         }
       }}
-      onRecordClick={(linkId) => {
-        if (!isDemo && publicCard) {
-          void recordLinkClick(publicCard.id, linkId);
-          setPublicCard((prev) =>
-            prev ? { ...prev, totalClicks: prev.totalClicks + 1 } : prev
-          );
-          setPublicLinks((prev) =>
-            prev.map((l) =>
-              l.id === linkId ? { ...l, clicksCount: l.clicksCount + 1 } : l
-            )
-          );
-        }
-      }}
-    />
+        onRecordClick={(linkId) => {
+          if (!isDemo && publicCard) {
+            void recordLinkClick(publicCard.id, linkId);
+            setPublicCard((prev) =>
+              prev ? { ...prev, totalClicks: prev.totalClicks + 1 } : prev
+            );
+            setPublicLinks((prev) =>
+              prev.map((l) =>
+                l.id === linkId ? { ...l, clicksCount: l.clicksCount + 1 } : l
+              )
+            );
+          }
+        }}
+      />
+      {!isOnline && (
+        <div className="fixed bottom-4 start-4 z-50 flex items-center gap-2 rounded-xl bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white shadow-lg">
+          <span className="h-2 w-2 rounded-full bg-white animate-pulse" />
+          <span>
+            {lang === 'ar'
+              ? 'وضع عدم الاتصال — عرض البيانات المحفوظة'
+              : 'Offline Mode — Using cached data'}
+          </span>
+        </div>
+      )}
+    </>
   );
 }

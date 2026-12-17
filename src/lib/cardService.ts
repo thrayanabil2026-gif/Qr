@@ -31,7 +31,24 @@ import {
   VALIDATION_LIMITS,
 } from '../types/card';
 import { getDefaultShowcaseData, sortCardLinks } from './cardUtils';
-import { db, handleFirestoreError, OperationType } from './firebase';
+import {
+  db,
+  handleFirestoreError,
+  isTransientFirestoreOfflineError,
+  OperationType,
+} from './firebase';
+
+async function withOfflineRetry<T>(fn: () => Promise<T>, delayMs = 900): Promise<T> {
+  try {
+    return await fn();
+  } catch (error) {
+    if (!isTransientFirestoreOfflineError(error)) {
+      throw error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+    return await fn();
+  }
+}
 
 function sanitizeStr(value: string | undefined, max: number): string {
   return (value ?? '').trim().slice(0, max);
@@ -97,7 +114,7 @@ export async function fetchPublicCardBySlug(
     return null;
   }
   try {
-    const slugSnap = await getDoc(doc(db, 'slugs', cleanSlug));
+    const slugSnap = await withOfflineRetry(() => getDoc(doc(db, 'slugs', cleanSlug)));
     if (!slugSnap.exists()) return null;
     const { cardId } = slugSnap.data() as { cardId: string };
     return await fetchPublicCardById(cardId);
@@ -136,7 +153,7 @@ export async function fetchPublicCardById(
   if (!VALIDATION_LIMITS.ID_REGEX.test(cardId)) return null;
   const cardPath = `cards/${cardId}`;
   try {
-    const cardSnap = await getDoc(doc(db, 'cards', cardId));
+    const cardSnap = await withOfflineRetry(() => getDoc(doc(db, 'cards', cardId)));
     if (!cardSnap.exists()) return null;
     const cardData = cardSnap.data() as Omit<BusinessCard, 'id'>;
     if (!cardData.isPublished) return null;

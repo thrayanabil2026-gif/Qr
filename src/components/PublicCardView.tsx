@@ -8,7 +8,6 @@ import {
   LayoutDashboard,
   MessageCircle,
   Share2,
-  ShoppingBag,
   UserPlus,
   X,
 } from 'lucide-react';
@@ -35,11 +34,6 @@ import {
   isAdminFeaturedCard,
 } from '../lib/cardUtils';
 import { fetchPublicCardSummaryBySlug } from '../lib/cardService';
-import {
-  isCardProductActive,
-  isProductGloballyEnabled,
-  PLATFORM_PRODUCTS,
-} from '../lib/catalogProducts';
 import { CardCanvas } from './CardCanvas';
 
 const QrCodeModal = React.lazy(() =>
@@ -230,19 +224,6 @@ export const PublicCardView: React.FC<PublicCardViewProps> = ({
     ? Math.min(2950, 1420 + ((card.likesCount ?? 0) % 1200))
     : card.likesCount ?? 0;
 
-  const visiblePublicProducts = PLATFORM_PRODUCTS.filter((p) =>
-    isProductGloballyEnabled(p.id, catalogOverrides)
-  );
-
-  const handleScrollToProducts = () => {
-    const el = document.getElementById('public-products-catalog');
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    } else {
-      onNavigateDashboard(inviterCard.slug, 'products');
-    }
-  };
-
   return (
     <div
       className={`min-h-screen flex flex-col transition-colors duration-200 ${theme.pageBgClass}`}
@@ -264,16 +245,6 @@ export const PublicCardView: React.FC<PublicCardViewProps> = ({
           </a>
 
           <nav className="flex items-center gap-3 sm:gap-5 text-xs sm:text-sm font-medium">
-            {visiblePublicProducts.length > 0 && (
-              <button
-                type="button"
-                onClick={handleScrollToProducts}
-                className={`min-h-[40px] px-2 flex items-center gap-1.5 whitespace-nowrap shrink-0 hover:underline cursor-pointer ${theme.titleTextClass}`}
-              >
-                <ShoppingBag className="w-4 h-4 shrink-0" />
-                <span>{t.tabProducts}</span>
-              </button>
-            )}
             <button
               type="button"
               onClick={onToggleLang}
@@ -400,95 +371,6 @@ export const PublicCardView: React.FC<PublicCardViewProps> = ({
                 <span>{isSignedIn ? t.dashboard : t.inviteCreateNow}</span>
               </button>
             </div>
-
-            {/* Public Services & Products Catalog Showcase (Controlled by Admin visibility settings) */}
-            {visiblePublicProducts.length > 0 && (
-              <section
-                id="public-products-catalog"
-                className={`mt-4 rounded-3xl border p-4 sm:p-5 shadow-sm transition-colors duration-200 ${theme.cardBgClass} ${theme.cardBorderClass}`}
-              >
-                <div className="flex items-center justify-between gap-3 mb-3.5">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span
-                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${theme.linkIconWrapClass}`}
-                    >
-                      <ShoppingBag className="w-4 h-4" />
-                    </span>
-                    <div className="min-w-0">
-                      <h2 className={`text-sm sm:text-base font-bold truncate ${theme.titleTextClass}`}>
-                        {t.productsCatalogTitle}
-                      </h2>
-                      <p className={`text-xs truncate ${theme.mutedTextClass}`}>
-                        {t.productsCatalogDesc}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="space-y-2.5">
-                  {visiblePublicProducts.map((product) => {
-                    const pTitle = lang === 'ar' ? product.titleAr : product.titleEn;
-                    const pTagline = lang === 'ar' ? product.taglineAr : product.taglineEn;
-                    const pBadge =
-                      (lang === 'ar' ? product.badgeLabelAr : product.badgeLabelEn) ||
-                      t.freeBadge;
-                    const activeOnViewedCard = isCardProductActive(
-                      card.enabledProducts,
-                      product.id,
-                      catalogOverrides
-                    );
-
-                    return (
-                      <div
-                        key={product.id}
-                        className={`p-3.5 rounded-2xl border transition-colors ${
-                          theme.isDark
-                            ? 'border-zinc-800 bg-zinc-950/50'
-                            : 'border-slate-200/80 bg-slate-50/70'
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0 flex-1">
-                            <div
-                              className={`text-[11px] font-mono-tabular font-semibold flex items-center gap-1.5 flex-wrap ${theme.mutedTextClass}`}
-                            >
-                              <span>{product.code}</span>
-                              <span aria-hidden="true">·</span>
-                              <span className={product.isFree ? 'text-emerald-600' : 'text-amber-600'}>
-                                {pBadge}
-                              </span>
-                              {activeOnViewedCard && (
-                                <>
-                                  <span aria-hidden="true">·</span>
-                                  <span className={theme.accentTextClass}>
-                                    {t.enabledOnCardBadge}
-                                  </span>
-                                </>
-                              )}
-                            </div>
-                            <div className={`text-sm font-bold mt-0.5 ${theme.titleTextClass}`}>
-                              {pTitle}
-                            </div>
-                            <p className={`text-xs leading-relaxed mt-1 ${theme.mutedTextClass}`}>
-                              {pTagline}
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => onNavigateDashboard(inviterCard.slug, 'products')}
-                  className={`mt-4 w-full min-h-[44px] px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-transform active:scale-[0.98] cursor-pointer whitespace-nowrap ${theme.primaryBtnClass}`}
-                >
-                  <ShoppingBag className="w-4 h-4 shrink-0" />
-                  <span>{t.enableProductBtn}</span>
-                </button>
-              </section>
-            )}
 
             {/* Quiet Unboxed Footer Meta on Mobile */}
             <div className={`lg:hidden mt-5 text-center text-xs ${theme.mutedTextClass}`}>
