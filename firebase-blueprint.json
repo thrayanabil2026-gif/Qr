@@ -133,6 +133,10 @@
           "type": "integer",
           "description": "Total real visitor likes on the card"
         },
+        "leadsCount": {
+          "type": "integer",
+          "description": "Total visitor messages submitted to the card inbox"
+        },
         "isVerified": {
           "type": "boolean",
           "description": "Whether the card has the golden verification badge granted by admin"
@@ -464,7 +468,16 @@
           "minLength": 1,
           "maxLength": 400
         },
+        "note": {
+          "type": "string",
+          "description": "Private owner or admin note attached to this message",
+          "maxLength": 400
+        },
         "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
           "type": "string",
           "format": "date-time"
         }

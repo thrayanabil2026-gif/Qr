@@ -49,9 +49,11 @@ interface PublicCardViewProps {
   onNavigateCard?: (slug: string) => void;
   onNavigateDashboard: (
     refSlug?: string,
-    tab?: 'links' | 'products' | 'appearance' | 'qr' | 'overview' | 'admin'
+    tab?: 'links' | 'products' | 'inbox' | 'appearance' | 'qr' | 'overview' | 'admin'
   ) => void;
   isSignedIn: boolean;
+  currentUserUid?: string | null;
+  isCurrentUserAdmin?: boolean;
   isDemo?: boolean;
   onRecordClick?: (linkId: string) => void;
   onLikeCard?: () => void;
@@ -75,6 +77,8 @@ export const PublicCardView: React.FC<PublicCardViewProps> = ({
   onNavigateCard,
   onNavigateDashboard,
   isSignedIn,
+  currentUserUid,
+  isCurrentUserAdmin = false,
   isDemo = false,
   onRecordClick,
   onLikeCard,
@@ -217,6 +221,10 @@ export const PublicCardView: React.FC<PublicCardViewProps> = ({
   };
 
   const isAdminCard = isAdminFeaturedCard(card);
+  const isOwnerOrAdmin = Boolean(
+    !isDemo &&
+      (isCurrentUserAdmin || (currentUserUid && card.ownerId === currentUserUid))
+  );
   const displayedDesktopViews = isAdminCard
     ? Math.min(2950, 1860 + (card.viewsCount % 900))
     : card.viewsCount;
@@ -298,6 +306,8 @@ export const PublicCardView: React.FC<PublicCardViewProps> = ({
               teamMembers={teamMembers}
               onSubmitLead={onSubmitLead}
               onNavigateSlug={onNavigateCard}
+              isOwnerOrAdmin={isOwnerOrAdmin}
+              onOpenInbox={() => onNavigateDashboard(card.slug, 'inbox')}
               onLinkClick={(link) => {
                 if (!isDemo) {
                   onRecordClick?.(link.id);

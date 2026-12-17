@@ -159,12 +159,15 @@ function parseRoute(pathname: string): RouteState {
   return { kind: 'home' };
 }
 
-function extractTabParam(search: string): 'links' | 'products' | 'appearance' | 'qr' | 'overview' | 'admin' | null {
+function extractTabParam(
+  search: string
+): 'links' | 'products' | 'inbox' | 'appearance' | 'qr' | 'overview' | 'admin' | null {
   try {
     const raw = new URLSearchParams(search).get('tab');
     if (
       raw === 'links' ||
       raw === 'products' ||
+      raw === 'inbox' ||
       raw === 'appearance' ||
       raw === 'qr' ||
       raw === 'overview' ||
@@ -183,7 +186,7 @@ export default function App() {
     parseRoute(window.location.pathname)
   );
   const [dashboardTabParam, setDashboardTabParam] = useState<
-    'links' | 'products' | 'appearance' | 'qr' | 'overview' | 'admin' | null
+    'links' | 'products' | 'inbox' | 'appearance' | 'qr' | 'overview' | 'admin' | null
   >(() => extractTabParam(window.location.search));
   const [inviteRef, setInviteRef] = useState<string | null>(() =>
     getInitialInviteRef()
@@ -259,7 +262,7 @@ export default function App() {
   const navigate = (
     path: string,
     refSlug?: string,
-    tab?: 'links' | 'products' | 'appearance' | 'qr' | 'overview' | 'admin'
+    tab?: 'links' | 'products' | 'inbox' | 'appearance' | 'qr' | 'overview' | 'admin'
   ) => {
     const params = new URLSearchParams();
     if (refSlug) params.set('ref', refSlug);
@@ -496,6 +499,10 @@ export default function App() {
         navigate('/dashboard', refSlug || publicCard.slug, tab)
       }
       isSignedIn={Boolean(user)}
+      currentUserUid={user?.uid}
+      isCurrentUserAdmin={Boolean(
+        user?.emailVerified && user.email?.toLowerCase() === 'thrayanabil2026@gmail.com'
+      )}
       isDemo={isDemo}
       catalogOverrides={catalogOverrides}
       services={publicServices}
@@ -503,7 +510,15 @@ export default function App() {
       onSubmitLead={
         isDemo
           ? undefined
-          : (payload) => submitCardLead(publicCard.id, publicCard.ownerId, payload)
+          : async (payload) => {
+              await submitCardLead(publicCard.id, publicCard.ownerId, payload);
+              const updatedCard: BusinessCard = {
+                ...publicCard,
+                leadsCount: (publicCard.leadsCount ?? 0) + 1,
+              };
+              setPublicCard(updatedCard);
+              writeCardCache(route, updatedCard, publicLinks, publicServices, publicTeam);
+            }
       }
       liked={Boolean(likedCards[publicCard.id] || hasLikedCard(publicCard.id))}
       onLikeCard={() => {

@@ -333,6 +333,7 @@ export async function createCardWithStarterLinks(
     viewsCount: 0,
     totalClicks: 0,
     likesCount: 0,
+    leadsCount: 0,
     isVerified: isAdminUser,
     verificationStatus: (isAdminUser ? 'approved' : 'none') as 'approved' | 'none',
     isAdminCard: isAdminUser,
@@ -928,13 +929,18 @@ export async function submitCardLead(
   const ref = doc(collection(db, 'cards', cardId, 'leads'));
   const path = `cards/${cardId}/leads/${ref.id}`;
   try {
-    await setDoc(ref, {
+    const batch = writeBatch(db);
+    batch.set(ref, {
       cardOwnerId,
       visitorName: sanitizeStr(input.visitorName, VALIDATION_LIMITS.LEAD_NAME_MAX),
       visitorPhone: sanitizeStr(input.visitorPhone, VALIDATION_LIMITS.LEAD_PHONE_MAX),
       message: sanitizeStr(input.message, VALIDATION_LIMITS.LEAD_MSG_MAX),
       createdAt: serverTimestamp(),
     });
+    batch.update(doc(db, 'cards', cardId), {
+      leadsCount: increment(1),
+    });
+    await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }
@@ -958,12 +964,51 @@ export async function fetchOwnerLeads(cardId: string): Promise<CardLead[]> {
   }
 }
 
-export async function deleteCardLead(cardId: string, leadId: string): Promise<void> {
+export async function updateCardLeadNote(
+  cardId: string,
+  leadId: string,
+  note: string
+): Promise<void> {
   const path = `cards/${cardId}/leads/${leadId}`;
   try {
-    await deleteDoc(doc(db, 'cards', cardId, 'leads', leadId));
+    await updateDoc(doc(db, 'cards', cardId, 'leads', leadId), {
+      note: sanitizeStr(note, VALIDATION_LIMITS.LEAD_NOTE_MAX),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteCardLead(
+  cardId: string,
+  leadId: string,
+  nextLeadsCount?: number
+): Promise<void> {
+  const path = `cards/${cardId}/leads/${leadId}`;
+  try {
+    if (typeof nextLeadsCount === 'number' && Number.isFinite(nextLeadsCount)) {
+      const batch = writeBatch(db);
+      batch.delete(doc(db, 'cards', cardId, 'leads', leadId));
+      batch.update(doc(db, 'cards', cardId), {
+        leadsCount: Math.max(0, Math.round(nextLeadsCount)),
+      });
+      await batch.commit();
+    } else {
+      await deleteDoc(doc(db, 'cards', cardId, 'leads', leadId));
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function syncCardLeadsCount(cardId: string, leadsCount: number): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'cards', cardId), {
+      leadsCount: Math.max(0, Math.round(leadsCount)),
+    });
+  } catch {
+    // Non-fatal sync
   }
 }
 

@@ -74,6 +74,31 @@ interface CardCanvasProps {
     message: string;
   }) => Promise<void>;
   onNavigateSlug?: (slug: string) => void;
+  isOwnerOrAdmin?: boolean;
+  onOpenInbox?: () => void;
+  leadsCountOverride?: number;
+}
+
+function MessengerBadgeIcon({ className = 'w-[18px] h-[18px]' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id="zadtoo-messenger-grad" x1="0%" y1="100%" x2="100%" y2="0%">
+          <stop offset="0%" stopColor="#0084FF" />
+          <stop offset="55%" stopColor="#4F46E5" />
+          <stop offset="100%" stopColor="#C026D3" />
+        </linearGradient>
+      </defs>
+      <path
+        fill="url(#zadtoo-messenger-grad)"
+        d="M12 2C6.36 2 2 6.13 2 11.7c0 2.91 1.19 5.44 3.14 7.17.16.14.26.35.27.57l.05 1.78c.02.57.61.94 1.13.71l1.98-.87c.17-.08.36-.09.54-.04.9.25 1.87.38 2.89.38 5.64 0 10-4.13 10-9.7C22 6.13 17.64 2 12 2z"
+      />
+      <path
+        fill="#FFFFFF"
+        d="M13.06 14.37l-2.55-2.72-4.97 2.72 5.47-5.8 2.61 2.72 4.91-2.72-5.47 5.8z"
+      />
+    </svg>
+  );
 }
 
 interface GroupedEntry {
@@ -102,6 +127,9 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
   teamMembers = [],
   onSubmitLead,
   onNavigateSlug,
+  isOwnerOrAdmin = false,
+  onOpenInbox,
+  leadsCountOverride,
 }) => {
   const [imgError, setImgError] = useState(false);
   const [cardImgError, setCardImgError] = useState(false);
@@ -116,6 +144,7 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
   const [leadBusy, setLeadBusy] = useState(false);
   const [leadSent, setLeadSent] = useState(false);
   const [leadError, setLeadError] = useState('');
+  const [previewLeadDelta, setPreviewLeadDelta] = useState(0);
   const [installModalPlatform, setInstallModalPlatform] =
     useState<InstallPlatformTarget | null>(null);
   const colorPickerRef = useRef<HTMLDivElement>(null);
@@ -145,6 +174,7 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
 
   useEffect(() => {
     setPreviewLiked(false);
+    setPreviewLeadDelta(0);
     setAdminLikes(Math.min(2950, 1420 + ((card.likesCount ?? 0) % 1200)));
     setAdminViews(Math.min(2950, 1860 + ((card.viewsCount ?? 0) % 900)));
   }, [card.id]);
@@ -398,10 +428,26 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
     return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
   };
 
+  const displayedLeadsCount = Math.max(
+    0,
+    (leadsCountOverride ?? card.leadsCount ?? 0) + (isPreview || !onSubmitLead ? previewLeadDelta : 0)
+  );
+
+  const handleOpenMessengerAction = () => {
+    if ((isOwnerOrAdmin || isPreview) && onOpenInbox) {
+      onOpenInbox();
+      return;
+    }
+    setLeadSent(false);
+    setLeadError('');
+    setLeadModalOpen(true);
+  };
+
   const handleLeadFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!leadName.trim() || !leadPhone.trim() || !leadMsg.trim()) return;
     if (isPreview || !onSubmitLead) {
+      setPreviewLeadDelta((n) => n + 1);
       setLeadSent(true);
       setLeadName('');
       setLeadPhone('');
@@ -449,7 +495,7 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
         >
           {/* Top Utility Row inside Card */}
           <div
-            className={`flex items-center justify-between mb-2 ${
+            className={`flex items-center justify-between gap-1 mb-2 ${
               card.layoutStyle === 'executive' ? 'pt-12' : ''
             }`}
           >
@@ -458,21 +504,37 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
               onClick={onOpenQr}
               aria-label={t.qrCode}
               title={t.qrCode}
-              className={`min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:min-w-[44px] flex items-center justify-center rounded-xl transition-colors cursor-pointer ${theme.secondaryBtnClass}`}
+              className={`min-h-[36px] min-w-[36px] sm:min-h-[42px] sm:min-w-[42px] flex items-center justify-center rounded-xl transition-colors cursor-pointer shrink-0 ${theme.secondaryBtnClass}`}
             >
-              <QrCode className="w-5 h-5" />
+              <QrCode className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
             </button>
 
-            <div className="relative flex items-center gap-1.5 sm:gap-2" ref={colorPickerRef}>
+            <div className="relative flex items-center gap-1 sm:gap-1.5" ref={colorPickerRef}>
+              {/* Messenger Notification Button next to Android & Apple */}
+              <button
+                type="button"
+                onClick={handleOpenMessengerAction}
+                aria-label={`${t.messengerTooltip}${displayedLeadsCount > 0 ? ` (${displayedLeadsCount})` : ''}`}
+                title={t.messengerTooltip}
+                className={`relative min-h-[36px] min-w-[36px] sm:min-h-[42px] sm:min-w-[42px] flex items-center justify-center rounded-xl transition-colors cursor-pointer shrink-0 ${theme.secondaryBtnClass}`}
+              >
+                <MessengerBadgeIcon className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
+                {displayedLeadsCount > 0 && (
+                  <span className="absolute -top-1 -end-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold leading-none flex items-center justify-center shadow-sm ring-2 ring-white/90 tabular-nums">
+                    {displayedLeadsCount > 99 ? '99+' : displayedLeadsCount}
+                  </span>
+                )}
+              </button>
+
               {/* Android & Apple Install Buttons next to Circular Color Picker */}
               <button
                 type="button"
                 onClick={() => setInstallModalPlatform('android')}
                 aria-label={lang === 'ar' ? 'تثبيت على أندرويد والكمبيوتر' : 'Install on Android & Desktop'}
                 title={lang === 'ar' ? 'تثبيت على أندرويد والكمبيوتر' : 'Install on Android & Desktop'}
-                className={`min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:min-w-[44px] flex items-center justify-center rounded-xl transition-colors cursor-pointer ${theme.secondaryBtnClass}`}
+                className={`min-h-[36px] min-w-[36px] sm:min-h-[42px] sm:min-w-[42px] flex items-center justify-center rounded-xl transition-colors cursor-pointer shrink-0 ${theme.secondaryBtnClass}`}
               >
-                <AndroidBadgeIcon className="w-[18px] h-[18px] text-emerald-500" />
+                <AndroidBadgeIcon className="w-[17px] h-[17px] sm:w-[18px] sm:h-[18px] text-emerald-500" />
               </button>
 
               <button
@@ -480,9 +542,9 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
                 onClick={() => setInstallModalPlatform('apple')}
                 aria-label={lang === 'ar' ? 'تثبيت على أجهزة أبل' : 'Install on Apple'}
                 title={lang === 'ar' ? 'تثبيت على أجهزة أبل' : 'Install on Apple'}
-                className={`min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:min-w-[44px] flex items-center justify-center rounded-xl transition-colors cursor-pointer ${theme.secondaryBtnClass}`}
+                className={`min-h-[36px] min-w-[36px] sm:min-h-[42px] sm:min-w-[42px] flex items-center justify-center rounded-xl transition-colors cursor-pointer shrink-0 ${theme.secondaryBtnClass}`}
               >
-                <AppleBadgeIcon className="w-[18px] h-[18px]" />
+                <AppleBadgeIcon className="w-[17px] h-[17px] sm:w-[18px] sm:h-[18px]" />
               </button>
 
               {/* Circular Color Picker Button next to Night Mode */}
@@ -492,10 +554,10 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
                 aria-expanded={colorMenuOpen}
                 aria-label={t.choosePageColor}
                 title={t.choosePageColor}
-                className={`min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:min-w-[44px] flex items-center justify-center rounded-xl transition-colors cursor-pointer ${theme.secondaryBtnClass}`}
+                className={`min-h-[36px] min-w-[36px] sm:min-h-[42px] sm:min-w-[42px] flex items-center justify-center rounded-xl transition-colors cursor-pointer shrink-0 ${theme.secondaryBtnClass}`}
               >
                 <span
-                  className="w-6 h-6 rounded-full border border-white/60 shadow-sm transition-colors duration-200"
+                  className="w-5 h-5 sm:w-6 sm:h-6 rounded-full border border-white/60 shadow-sm transition-colors duration-200"
                   style={{ backgroundColor: activeColorMeta.swatchHex }}
                 />
               </button>
@@ -507,12 +569,12 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
                   aria-pressed={nightMode}
                   aria-label={nightMode ? t.dayMode : t.nightMode}
                   title={nightMode ? t.dayMode : t.nightMode}
-                  className={`min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:min-w-[44px] flex items-center justify-center rounded-xl transition-colors cursor-pointer ${theme.secondaryBtnClass}`}
+                  className={`min-h-[36px] min-w-[36px] sm:min-h-[42px] sm:min-w-[42px] flex items-center justify-center rounded-xl transition-colors cursor-pointer shrink-0 ${theme.secondaryBtnClass}`}
                 >
                   {nightMode ? (
-                    <Sun className="w-5 h-5 text-amber-400" />
+                    <Sun className="w-[18px] h-[18px] sm:w-5 sm:h-5 text-amber-400" />
                   ) : (
-                    <Moon className="w-5 h-5" />
+                    <Moon className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
                   )}
                 </button>
               )}
@@ -522,12 +584,12 @@ export const CardCanvas: React.FC<CardCanvasProps> = ({
                 onClick={onShare}
                 aria-label={t.share}
                 title={t.share}
-                className={`min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:min-w-[44px] flex items-center justify-center rounded-xl transition-colors cursor-pointer ${theme.secondaryBtnClass}`}
+                className={`min-h-[36px] min-w-[36px] sm:min-h-[42px] sm:min-w-[42px] flex items-center justify-center rounded-xl transition-colors cursor-pointer shrink-0 ${theme.secondaryBtnClass}`}
               >
                 {shareCopied ? (
-                  <Check className="w-5 h-5 text-emerald-500" />
+                  <Check className="w-[18px] h-[18px] sm:w-5 sm:h-5 text-emerald-500" />
                 ) : (
-                  <Share2 className="w-5 h-5" />
+                  <Share2 className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
                 )}
               </button>
 

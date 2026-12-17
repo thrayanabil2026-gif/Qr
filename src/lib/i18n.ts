@@ -409,6 +409,14 @@ export const UI_TEXT: Record<
     adminProductsSubtitle: string;
     adminProductVisible: string;
     adminProductHidden: string;
+    tabInbox: string;
+    inboxSubtitle: string;
+    messengerTooltip: string;
+    leadNoteLabel: string;
+    leadNotePlaceholder: string;
+    saveNoteBtn: string;
+    noteSavedLabel: string;
+    deleteMessageBtn: string;
   }
 > = {
   ar: {
@@ -616,6 +624,14 @@ export const UI_TEXT: Record<
     adminProductsSubtitle: 'يمكنك تفعيل أو إخفاء كل منتج من قسم الخدمات والمنتجات لدى جميع الأعضاء.',
     adminProductVisible: 'ظاهر للأعضاء',
     adminProductHidden: 'مخفي عن الأعضاء',
+    tabInbox: 'صندوق الوارد',
+    inboxSubtitle: 'جميع الرسائل الواردة عبر «اترك رسالتك» مع إمكانية إضافة ملاحظة على كل رسالة أو حذفها.',
+    messengerTooltip: 'الرسائل الواردة / اترك رسالتك',
+    leadNoteLabel: 'ملاحظة على الرسالة',
+    leadNotePlaceholder: 'أضف ملاحظتك هنا (مثال: تم التواصل، متابعة يوم الأحد...)',
+    saveNoteBtn: 'حفظ الملاحظة',
+    noteSavedLabel: 'تم حفظ الملاحظة',
+    deleteMessageBtn: 'حذف الرسالة',
   },
   en: {
     brand: 'QR.Zadtoo',
@@ -822,5 +838,13 @@ export const UI_TEXT: Record<
     adminProductsSubtitle: 'Enable or hide each catalog product for all platform members.',
     adminProductVisible: 'Visible to Members',
     adminProductHidden: 'Hidden from Members',
+    tabInbox: 'Inbox',
+    inboxSubtitle: 'All messages received from "Leave a message" — add internal notes or delete any message.',
+    messengerTooltip: 'Inbox / Leave a Message',
+    leadNoteLabel: 'Note on message',
+    leadNotePlaceholder: 'Write a note (e.g., Called back, follow up Sunday...)',
+    saveNoteBtn: 'Save Note',
+    noteSavedLabel: 'Note saved',
+    deleteMessageBtn: 'Delete Message',
   },
 };

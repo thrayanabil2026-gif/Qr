@@ -90,7 +90,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'ownerId', 'slug', 'fullName', 'fullNameEn', 'jobTitle', 'jobTitleEn',
           'bio', 'bioEn', 'avatarUrl', 'businessCardImageUrl', 'defaultTheme', 'layoutStyle', 'defaultLang',
-          'isPublished', 'viewsCount', 'totalClicks', 'likesCount',
+          'isPublished', 'viewsCount', 'totalClicks', 'likesCount', 'leadsCount',
           'isVerified', 'verificationStatus', 'verificationRequestedAt', 'isAdminCard',
           'enabledProducts', 'referredBy', 'companyName', 'workHours',
           'createdAt', 'updatedAt'
@@ -112,6 +112,7 @@ service cloud.firestore {
         && data.viewsCount is int && data.viewsCount >= 0
         && data.totalClicks is int && data.totalClicks >= 0
         && (!('likesCount' in data) || (data.likesCount is int && data.likesCount >= 0))
+        && (!('leadsCount' in data) || (data.leadsCount is int && data.leadsCount >= 0))
         && (!('isVerified' in data) || data.isVerified is bool)
         && (!('verificationStatus' in data) || isValidVerificationStatus(data.verificationStatus))
         && (!('verificationRequestedAt' in data) || data.verificationRequestedAt is timestamp)
@@ -204,12 +205,14 @@ service cloud.firestore {
 
     function isValidCardLead(data) {
       return data.keys().hasAll(['cardOwnerId', 'visitorName', 'visitorPhone', 'message', 'createdAt'])
-        && data.keys().hasOnly(['cardOwnerId', 'visitorName', 'visitorPhone', 'message', 'createdAt'])
+        && data.keys().hasOnly(['cardOwnerId', 'visitorName', 'visitorPhone', 'message', 'note', 'createdAt', 'updatedAt'])
         && isValidId(data.cardOwnerId)
         && data.visitorName is string && data.visitorName.size() >= 1 && data.visitorName.size() <= 80
         && data.visitorPhone is string && data.visitorPhone.size() >= 1 && data.visitorPhone.size() <= 40
         && data.message is string && data.message.size() >= 1 && data.message.size() <= 400
-        && data.createdAt is timestamp;
+        && (!('note' in data) || (data.note is string && data.note.size() <= 400))
+        && data.createdAt is timestamp
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
     function isValidCardTeamMember(data) {
@@ -269,6 +272,7 @@ service cloud.firestore {
         && incoming().viewsCount == 0
         && incoming().totalClicks == 0
         && (!('likesCount' in incoming()) || incoming().likesCount == 0)
+        && (!('leadsCount' in incoming()) || incoming().leadsCount == 0)
         && (!('isVerified' in incoming()) || incoming().isVerified == false || isAdmin())
         && (!('isAdminCard' in incoming()) || incoming().isAdminCard == false || isAdmin())
         && (!('verificationStatus' in incoming()) || incoming().verificationStatus == 'none' || isAdmin())
@@ -344,6 +348,25 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'isVerified', 'verificationStatus', 'isAdminCard', 'updatedAt'
           ])
+        )
+        ||
+        // Action 7: Public visitor increments leadsCount atomically by +1 when leaving a message
+        (
+          existing().isPublished == true
+          && incoming().diff(existing()).affectedKeys().hasOnly(['leadsCount'])
+          && (
+            (!('leadsCount' in existing()) && incoming().leadsCount == 1) ||
+            (('leadsCount' in existing()) && incoming().leadsCount == existing().leadsCount + 1)
+          )
+        )
+        ||
+        // Action 8: Verified card owner or admin syncs/decrements leadsCount on inbox cleanup
+        (
+          isVerified() && (isCardOwner() || isAdmin())
+          && incoming().diff(existing()).affectedKeys().hasOnly(['leadsCount'])
+          && incoming().leadsCount is int
+          && incoming().leadsCount >= 0
+          && (!('leadsCount' in existing()) || incoming().leadsCount <= existing().leadsCount)
         )
       );
 
@@ -440,7 +463,7 @@ service cloud.firestore {
         allow delete: if isVerified() && isValidId(cardId) && isValidId(serviceId) && (isParentOwner() || isAdmin());
       }
 
-      // Master Gate Subcollection: Visitor Leads (PII Isolated to Card Owner & Admin)
+      // Master Gate Subcollection: Visitor Leads / Inbox Messages (PII Isolated to Card Owner & Admin)
       match /leads/{leadId} {
         function parentCard() {
           return get(/databases/$(database)/documents/cards/$(cardId)).data;
@@ -455,12 +478,24 @@ service cloud.firestore {
 
         allow create: if isValidId(cardId) && isValidId(leadId)
           && isValidCardLead(incoming())
+          && !('note' in incoming())
+          && !('updatedAt' in incoming())
           && exists(/databases/$(database)/documents/cards/$(cardId))
           && parentCard().isPublished == true
           && incoming().cardOwnerId == parentCard().ownerId
           && incoming().createdAt == request.time;
 
-        allow update: if false;
+        allow update: if isVerified() && isValidId(cardId) && isValidId(leadId)
+          && isValidCardLead(incoming())
+          && (isParentOwner() || isAdmin())
+          && incoming().cardOwnerId == existing().cardOwnerId
+          && incoming().visitorName == existing().visitorName
+          && incoming().visitorPhone == existing().visitorPhone
+          && incoming().message == existing().message
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['note', 'updatedAt']);
+
         allow delete: if isVerified() && isValidId(cardId) && isValidId(leadId) && (isParentOwner() || isAdmin());
       }
 

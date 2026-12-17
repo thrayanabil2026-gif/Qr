@@ -22,8 +22,10 @@ import {
   Globe,
   GripVertical,
   Heart,
+  Inbox,
   Link2,
   LogOut,
+  MessageCircle,
   Palette,
   Pencil,
   Plus,
@@ -32,6 +34,7 @@ import {
   Shield,
   ShieldCheck,
   ShoppingBag,
+  StickyNote,
   Trash2,
   Upload,
   X,
@@ -77,8 +80,10 @@ import {
   fetchPublicCardSummaryBySlug,
   reorderCardLinks,
   requestCardVerification,
+  syncCardLeadsCount,
   syncUserProfile,
   updateCardAddons,
+  updateCardLeadNote,
   updateCardLink,
   updateCardProfile,
   updateCardService,
@@ -119,7 +124,27 @@ interface DashboardViewProps {
   onExitDashboard: (targetSlug?: string) => void;
 }
 
-type DashboardTab = 'links' | 'products' | 'appearance' | 'qr' | 'overview' | 'admin';
+type DashboardTab = 'links' | 'products' | 'inbox' | 'appearance' | 'qr' | 'overview' | 'admin';
+
+function formatLeadDate(ts: unknown, lang: LangCode): string {
+  try {
+    let date: Date | null = null;
+    if (ts && typeof (ts as { toDate?: () => Date }).toDate === 'function') {
+      date = (ts as { toDate: () => Date }).toDate();
+    } else if (ts && typeof (ts as { seconds?: number }).seconds === 'number') {
+      date = new Date((ts as { seconds: number }).seconds * 1000);
+    } else if (ts instanceof Date) {
+      date = ts;
+    }
+    if (!date || Number.isNaN(date.getTime())) return '';
+    return date.toLocaleString(lang === 'ar' ? 'ar-EG' : 'en-US', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    });
+  } catch {
+    return '';
+  }
+}
 
 const ADMIN_EMAIL = 'thrayanabil2026@gmail.com';
 
@@ -221,6 +246,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [catalogOverrides, setCatalogOverrides] = useState<Record<string, boolean>>({});
   const [services, setServices] = useState<CardServiceItem[]>([]);
   const [leads, setLeads] = useState<CardLead[]>([]);
+  const [leadNoteDrafts, setLeadNoteDrafts] = useState<Record<string, string>>({});
+  const [savingLeadNoteId, setSavingLeadNoteId] = useState<string | null>(null);
+  const [savedLeadNoteId, setSavedLeadNoteId] = useState<string | null>(null);
   const [teamMembers, setTeamMembers] = useState<CardTeamMember[]>([]);
   const [referrals, setReferrals] = useState<CardReferral[]>([]);
   const [adminTogglingProductId, setAdminTogglingProductId] =
@@ -322,8 +350,23 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             setLinks(ownerLinks);
             setServices(ownerServices);
             setLeads(ownerLeads);
+            const drafts: Record<string, string> = {};
+            ownerLeads.forEach((l) => {
+              drafts[l.id] = l.note || '';
+            });
+            setLeadNoteDrafts(drafts);
             setTeamMembers(ownerTeam);
             setReferrals(ownerReferrals);
+
+            if (
+              resolvedCard.leadsCount === undefined ||
+              resolvedCard.leadsCount > ownerLeads.length
+            ) {
+              void syncCardLeadsCount(resolvedCard.id, ownerLeads.length);
+              setCard((prev) =>
+                prev ? { ...prev, leadsCount: ownerLeads.length } : prev
+              );
+            }
           }
         } else {
           setCard(null);
@@ -980,15 +1023,48 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     }
   };
 
+  const handleSaveLeadNote = async (leadId: string, rawNote: string) => {
+    if (!card) return;
+    const trimmed = rawNote.trim().slice(0, VALIDATION_LIMITS.LEAD_NOTE_MAX);
+    const prevLeads = leads;
+    setSavingLeadNoteId(leadId);
+    setLeads((prev) =>
+      prev.map((l) => (l.id === leadId ? { ...l, note: trimmed } : l))
+    );
+    try {
+      await updateCardLeadNote(card.id, leadId, trimmed);
+      setLeadNoteDrafts((prev) => ({ ...prev, [leadId]: trimmed }));
+      setSavedLeadNoteId(leadId);
+      setTimeout(() => {
+        setSavedLeadNoteId((cur) => (cur === leadId ? null : cur));
+      }, 2000);
+      showToast(t.noteSavedLabel);
+    } catch (err) {
+      setLeads(prevLeads);
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to save note');
+    } finally {
+      setSavingLeadNoteId(null);
+    }
+  };
+
   const handleDeleteLead = async (leadId: string) => {
     if (!card) return;
     const prevList = leads;
-    setLeads((prev) => prev.filter((l) => l.id !== leadId));
+    const prevCount = card.leadsCount;
+    const remaining = leads.filter((l) => l.id !== leadId);
+    const nextCount =
+      prevCount === undefined
+        ? remaining.length
+        : Math.max(0, Math.min(prevCount, remaining.length));
+    setLeads(remaining);
+    setCard({ ...card, leadsCount: nextCount });
     try {
-      await deleteCardLead(card.id, leadId);
+      await deleteCardLead(card.id, leadId, nextCount);
+      invalidateAllCardCaches();
       showToast(t.saved);
     } catch (err) {
       setLeads(prevList);
+      setCard({ ...card, leadsCount: prevCount });
       setErrorMessage(err instanceof Error ? err.message : 'Failed to delete inquiry');
     }
   };
@@ -1419,9 +1495,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       : 0;
   const maxLinkClicks = Math.max(1, ...links.map((l) => l.clicksCount));
 
-  const navItems: { id: DashboardTab; label: string; icon: React.ReactNode }[] = [
+  const navItems: {
+    id: DashboardTab;
+    label: string;
+    icon: React.ReactNode;
+    badge?: number;
+  }[] = [
     { id: 'links', label: t.tabLinks, icon: <Link2 className="w-4 h-4" /> },
     { id: 'products', label: t.tabProducts, icon: <ShoppingBag className="w-4 h-4" /> },
+    {
+      id: 'inbox',
+      label: t.tabInbox,
+      icon: <Inbox className="w-4 h-4" />,
+      badge: leads.length,
+    },
     { id: 'appearance', label: t.tabAppearance, icon: <Palette className="w-4 h-4" /> },
     { id: 'qr', label: t.tabQr, icon: <QrCode className="w-4 h-4" /> },
     { id: 'overview', label: t.tabOverview, icon: <BarChart3 className="w-4 h-4" /> },
@@ -1524,14 +1611,27 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     key={item.id}
                     type="button"
                     onClick={() => setActiveTab(item.id)}
-                    className={`min-h-[44px] px-3.5 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-2.5 transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`min-h-[44px] px-3.5 py-2.5 rounded-xl text-sm font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer whitespace-nowrap ${
                       active
                         ? 'bg-slate-900 text-white'
                         : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                     }`}
                   >
-                    {item.icon}
-                    <span className="truncate">{item.label}</span>
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      {item.icon}
+                      <span className="truncate">{item.label}</span>
+                    </span>
+                    {typeof item.badge === 'number' && item.badge > 0 && (
+                      <span
+                        className={`min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold flex items-center justify-center tabular-nums shrink-0 ${
+                          active
+                            ? 'bg-rose-500 text-white'
+                            : 'bg-rose-100 text-rose-700'
+                        }`}
+                      >
+                        {item.badge > 99 ? '99+' : item.badge}
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -1775,6 +1875,144 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 onAddTeamMember={handleAddTeamMember}
                 onDeleteTeamMember={handleDeleteTeamMember}
               />
+            )}
+
+            {/* TAB 1C: INBOX (ALL MEMBERS & ADMIN) */}
+            {activeTab === 'inbox' && (
+              <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <span className="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
+                      <Inbox className="w-5 h-5" />
+                    </span>
+                    <div>
+                      <h2 className="text-lg font-bold text-slate-900">{t.tabInbox}</h2>
+                      <p className="text-xs text-slate-500 mt-0.5">{t.inboxSubtitle}</p>
+                    </div>
+                  </div>
+                  <span className="px-3 py-1 rounded-xl bg-slate-100 text-slate-800 text-xs font-bold tabular-nums shrink-0">
+                    {leads.length}
+                  </span>
+                </div>
+
+                {leads.length === 0 ? (
+                  <div className="border border-dashed border-slate-300 rounded-2xl p-10 text-center space-y-2">
+                    <Inbox className="w-8 h-8 text-slate-300 mx-auto" />
+                    <p className="text-sm text-slate-600 font-medium">{t.noLeadsYet}</p>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {leads.map((lead) => {
+                      const cleanDigits = lead.visitorPhone.replace(/[^\d]/g, '');
+                      const waHref = cleanDigits
+                        ? `https://wa.me/${cleanDigits}?text=${encodeURIComponent(
+                            lang === 'ar'
+                              ? `مرحباً ${lead.visitorName}، شكراً لتواصلك عبر بطاقتي الرقمية.`
+                              : `Hi ${lead.visitorName}, thanks for reaching out via my digital card.`
+                          )}`
+                        : '';
+                      const createdStr = formatLeadDate(lead.createdAt, lang);
+                      const draftNote = leadNoteDrafts[lead.id] ?? lead.note ?? '';
+                      const isSavingThisNote = savingLeadNoteId === lead.id;
+                      const isJustSaved = savedLeadNoteId === lead.id;
+                      const noteChanged = draftNote.trim() !== (lead.note || '').trim();
+
+                      return (
+                        <div
+                          key={lead.id}
+                          className="p-4 sm:p-5 rounded-2xl border border-slate-200 bg-slate-50/50 space-y-3"
+                        >
+                          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="text-sm sm:text-base font-bold text-slate-900">
+                                  {lead.visitorName}
+                                </span>
+                                {createdStr && (
+                                  <span className="text-[11px] text-slate-500">
+                                    · {createdStr}
+                                  </span>
+                                )}
+                              </div>
+                              <div
+                                className="text-xs font-mono-tabular text-slate-600 mt-0.5"
+                                dir="ltr"
+                              >
+                                {lead.visitorPhone}
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2 shrink-0">
+                              {waHref && (
+                                <a
+                                  href={waHref}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="min-h-[38px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+                                >
+                                  <MessageCircle className="w-3.5 h-3.5" />
+                                  <span>{t.replyWhatsAppBtn}</span>
+                                </a>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => void handleDeleteLead(lead.id)}
+                                aria-label={t.deleteMessageBtn}
+                                title={t.deleteMessageBtn}
+                                className="min-h-[38px] px-3 rounded-xl border border-red-200 bg-white text-red-600 hover:bg-red-50 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span>{t.deleteMessageBtn}</span>
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="text-xs sm:text-sm text-slate-800 leading-relaxed bg-white border border-slate-200/80 rounded-xl p-3.5 whitespace-pre-line">
+                            {lead.message}
+                          </div>
+
+                          {/* Internal Owner/Admin Note Editor */}
+                          <div className="pt-1 space-y-2">
+                            <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                              <StickyNote className="w-3.5 h-3.5 text-amber-600" />
+                              <span>{t.leadNoteLabel}</span>
+                              {isJustSaved && (
+                                <span className="text-emerald-700 font-bold inline-flex items-center gap-1 ms-1">
+                                  <Check className="w-3.5 h-3.5" />
+                                  <span>{t.noteSavedLabel}</span>
+                                </span>
+                              )}
+                            </label>
+                            <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-start">
+                              <textarea
+                                rows={2}
+                                value={draftNote}
+                                onChange={(e) =>
+                                  setLeadNoteDrafts((prev) => ({
+                                    ...prev,
+                                    [lead.id]: e.target.value,
+                                  }))
+                                }
+                                maxLength={VALIDATION_LIMITS.LEAD_NOTE_MAX}
+                                placeholder={t.leadNotePlaceholder}
+                                className="flex-1 px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm text-slate-900 outline-none focus:border-slate-900 resize-none"
+                              />
+                              <button
+                                type="button"
+                                disabled={isSavingThisNote || (!noteChanged && Boolean(lead.note))}
+                                onClick={() => void handleSaveLeadNote(lead.id, draftNote)}
+                                className="min-h-[40px] px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-bold shrink-0 cursor-pointer whitespace-nowrap"
+                              >
+                                {isSavingThisNote ? t.saving : t.saveNoteBtn}
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             )}
 
             {/* TAB 2: PROFILE & APPEARANCE */}
@@ -2658,6 +2896,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               catalogOverrides={catalogOverrides}
               services={services}
               teamMembers={teamMembers}
+              leadsCountOverride={leads.length}
+              isOwnerOrAdmin
+              onOpenInbox={() => setActiveTab('inbox')}
               isPreview
             />
           </aside>

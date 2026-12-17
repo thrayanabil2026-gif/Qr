@@ -68,6 +68,7 @@ export interface BusinessCard {
   viewsCount: number;
   totalClicks: number;
   likesCount?: number;
+  leadsCount?: number;
   isVerified?: boolean;
   verificationStatus?: VerificationStatus;
   verificationRequestedAt?: unknown;
@@ -108,7 +109,9 @@ export interface CardLead {
   visitorName: string;
   visitorPhone: string;
   message: string;
+  note?: string;
   createdAt?: unknown;
+  updatedAt?: unknown;
 }
 
 export interface CardTeamMember {
@@ -181,6 +184,7 @@ export const VALIDATION_LIMITS = {
   LEAD_NAME_MAX: 80,
   LEAD_PHONE_MAX: 40,
   LEAD_MSG_MAX: 400,
+  LEAD_NOTE_MAX: 400,
   TEAM_NAME_MAX: 80,
   TEAM_ROLE_MAX: 80,
   TEAM_CONTACT_MAX: 80,

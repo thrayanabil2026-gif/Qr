@@ -1098,6 +1098,12 @@ export const ProductsHubTab: React.FC<ProductsHubTabProps> = ({
                       <p className="text-xs text-slate-700 leading-relaxed bg-white border border-slate-200/80 rounded-xl p-3">
                         {lead.message}
                       </p>
+                      {lead.note && (
+                        <div className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                          <span className="font-bold">{t.leadNoteLabel}: </span>
+                          <span>{lead.note}</span>
+                        </div>
+                      )}
                     </div>
                   );
                 })}
