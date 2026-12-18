@@ -94,6 +94,7 @@ import {
   updateCardService,
 } from '../lib/cardService';
 import {
+  buildZadtooCallSetupHref,
   compressImageToDataUrl,
   compressLandscapeCardImageToDataUrl,
   DEFAULT_AVATAR_PATH,
@@ -176,7 +177,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const initialCache = user?.uid ? readOwnerWorkspaceCache(user.uid) : null;
   const initialCard = initialCache?.card ?? null;
 
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(() =>
+    Boolean(authReady && user && !initialCard)
+  );
   const [linksLoading, setLinksLoading] = useState(
     Boolean(user && initialCard && (initialCache?.links.length ?? 0) === 0)
   );
@@ -347,8 +350,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     setPreviewTheme(c.defaultTheme);
   };
 
+  const userUid = user?.uid ?? null;
+
   useEffect(() => {
-    if (!authReady || !user) {
+    if (!authReady || !userUid || !user) {
       setCard(null);
       setLinks([]);
       setServices([]);
@@ -500,7 +505,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [authReady, user]);
+  }, [authReady, userUid]);
 
   // Keep owner workspace cache fresh after mutations
   useEffect(() => {
@@ -3397,6 +3402,23 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 dir="ltr"
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono-tabular outline-none focus:border-slate-900"
               />
+              {linkType === 'phone' && (
+                <div className="mt-2 flex items-center justify-between gap-2 flex-wrap rounded-xl border border-emerald-200 bg-emerald-50/75 px-3 py-2 text-xs">
+                  <span className="font-semibold text-emerald-950">
+                    {t.noPhoneNumberHint} — {t.getFreeNumberNowBtn}
+                  </span>
+                  <a
+                    href={buildZadtooCallSetupHref(card.slug)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-bold text-emerald-700 hover:text-emerald-800 underline underline-offset-2 inline-flex items-center gap-1"
+                    dir="ltr"
+                  >
+                    <span>zadtoo.com/call</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

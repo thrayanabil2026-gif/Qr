@@ -420,6 +420,8 @@ export const UI_TEXT: Record<
     intlCallSectionTitle: string;
     intlCallSectionDesc: string;
     getFreeNumberBtn: string;
+    noPhoneNumberHint: string;
+    getFreeNumberNowBtn: string;
     intlCallNumberLabel: string;
     intlCallNumberPlaceholder: string;
     intlCallNoteLabel: string;
@@ -649,16 +651,18 @@ export const UI_TEXT: Record<
     saveNoteBtn: 'حفظ الملاحظة',
     noteSavedLabel: 'تم حفظ الملاحظة',
     deleteMessageBtn: 'حذف الرسالة',
-    intlCallSectionTitle: 'رقم الاتصال الدولي وبرنامج زادتو (zadtoo.com/call)',
+    intlCallSectionTitle: 'رقم الاتصال الدولي وبرنامج زاد (zadtoo.com/call)',
     intlCallSectionDesc:
       'احصل على رقمك الدولي المجاني من موقع zadtoo.com/call ثم أدخله هنا لربط بطاقتك ببرنامج الاتصال مباشرة.',
     getFreeNumberBtn: 'احصل على رقم دولي مجاناً (zadtoo.com/call)',
+    noPhoneNumberHint: 'إن لم يكن لديك رقم هاتف',
+    getFreeNumberNowBtn: 'احصل على رقم الآن مجاناً',
     intlCallNumberLabel: 'رقمك الدولي المرتبط',
     intlCallNumberPlaceholder: 'مثال: +12025550148',
     intlCallNoteLabel: 'وصف أو عنوان زر الاتصال (اختياري)',
-    intlCallNotePlaceholder: 'مثال: اتصال دولي مجاني عبر برنامج زادتو',
+    intlCallNotePlaceholder: 'مثال: اتصال دولي مجاني عبر برنامج زاد',
     intlCallBridgeLinkLabel: 'رابط الربط المباشر مع برنامج الاتصال',
-    callViaZadtooBtn: 'اتصال عبر برنامج زادتو',
+    callViaZadtooBtn: 'اتصال عبر برنامج زاد',
     dialDirectBtn: 'اتصال هاتفي',
     copyNumberBtn: 'نسخ الرقم',
     openDialerTestBtn: 'فتح برنامج الاتصال',
@@ -885,6 +889,8 @@ export const UI_TEXT: Record<
     intlCallSectionDesc:
       'Claim your free international number on zadtoo.com/call, then save it here to connect your card with the calling app.',
     getFreeNumberBtn: 'Get Free Number (zadtoo.com/call)',
+    noPhoneNumberHint: "Don't have a phone number?",
+    getFreeNumberNowBtn: 'Get a number now for free',
     intlCallNumberLabel: 'Linked International Number',
     intlCallNumberPlaceholder: 'e.g. +12025550148',
     intlCallNoteLabel: 'Call Button Label / Note (Optional)',
