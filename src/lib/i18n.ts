@@ -436,6 +436,48 @@ export const UI_TEXT: Record<
     quickSignInBtn: string;
     removeSavedLoginAria: string;
     signInAnotherGoogle: string;
+    reportCardBtn: string;
+    reportModalTitle: string;
+    reportModalSubtitle: string;
+    reportReasonLabel: string;
+    reportReasonImpersonation: string;
+    reportReasonFraud: string;
+    reportReasonSpam: string;
+    reportReasonInappropriate: string;
+    reportReasonWrongInfo: string;
+    reportReasonOther: string;
+    reportDetailsLabel: string;
+    reportDetailsPlaceholder: string;
+    reportContactLabel: string;
+    reportContactPlaceholder: string;
+    submitReportBtn: string;
+    reportSentSuccess: string;
+    reportErrorMsg: string;
+    reportDemoNotice: string;
+    adminReportsTitle: string;
+    adminReportsSubtitle: string;
+    adminOpenReports: string;
+    adminNoReports: string;
+    reportFilterAll: string;
+    reportFilterOpen: string;
+    reportFilterActionTaken: string;
+    reportFilterDismissed: string;
+    reportStatusOpen: string;
+    reportStatusReviewed: string;
+    reportStatusActionTaken: string;
+    reportStatusDismissed: string;
+    reportAdminNoteLabel: string;
+    reportAdminNotePlaceholder: string;
+    reportHideCardBtn: string;
+    reportShowCardBtn: string;
+    reportDeleteCardBtn: string;
+    reportConfirmDeleteCardBtn: string;
+    reportMarkActionBtn: string;
+    reportDismissBtn: string;
+    reportReopenBtn: string;
+    reportDeleteBtn: string;
+    reportCardRemovedBadge: string;
+    reportReporterContactLabel: string;
   }
 > = {
   ar: {
@@ -671,6 +713,48 @@ export const UI_TEXT: Record<
     quickSignInBtn: 'دخول سريع',
     removeSavedLoginAria: 'حذف الدخول المحفوظ',
     signInAnotherGoogle: 'تسجيل الدخول بحساب Google آخر',
+    reportCardBtn: 'الإبلاغ عن البطاقة',
+    reportModalTitle: 'الإبلاغ عن هذه البطاقة',
+    reportModalSubtitle: 'يصل بلاغك مباشرة وبسرّية تامة إلى إدارة المنصة لمراجعته واتخاذ الإجراء المناسب.',
+    reportReasonLabel: 'سبب البلاغ',
+    reportReasonImpersonation: 'انتحال شخصية أو هوية مزيفة',
+    reportReasonFraud: 'احتيال أو نصب أو روابط ضارة',
+    reportReasonSpam: 'إزعاج أو محتوى ترويجي مضلل',
+    reportReasonInappropriate: 'محتوى غير لائق أو مسيء',
+    reportReasonWrongInfo: 'معلومات خاطئة أو أرقام وهمية',
+    reportReasonOther: 'سبب آخر',
+    reportDetailsLabel: 'تفاصيل البلاغ (اختياري)',
+    reportDetailsPlaceholder: 'اشرح بإيجاز المشكلة أو المخالفة التي لاحظتها...',
+    reportContactLabel: 'بريدك أو رقمك للتواصل (اختياري)',
+    reportContactPlaceholder: 'مثال: email@example.com أو +9665...',
+    submitReportBtn: 'إرسال البلاغ للمشرف',
+    reportSentSuccess: 'تم استلام بلاغك بنجاح وإرساله إلى الإدارة للمراجعة واتخاذ الإجراء المناسب.',
+    reportErrorMsg: 'تعذر إرسال البلاغ، يرجى المحاولة مرة أخرى.',
+    reportDemoNotice: 'هذه بطاقة معاينة نموذجية لا يمكن إرسال بلاغ عنها.',
+    adminReportsTitle: 'بلاغات البطاقات',
+    adminReportsSubtitle: 'مراجعة البلاغات الواردة من الزوار واتخاذ الإجراء المباشر (إخفاء، حذف، أو رفض البلاغ).',
+    adminOpenReports: 'البلاغات المفتوحة',
+    adminNoReports: 'لا توجد بلاغات في هذا التصنيف حالياً.',
+    reportFilterAll: 'الكل',
+    reportFilterOpen: 'مفتوحة',
+    reportFilterActionTaken: 'تم الإجراء',
+    reportFilterDismissed: 'مرفوضة',
+    reportStatusOpen: 'بلاغ مفتوح',
+    reportStatusReviewed: 'قيد المراجعة',
+    reportStatusActionTaken: 'تم اتخاذ الإجراء',
+    reportStatusDismissed: 'مرفوض',
+    reportAdminNoteLabel: 'ملاحظة المشرف على البلاغ',
+    reportAdminNotePlaceholder: 'أضف ملاحظة داخلية حول الإجراء المتخذ...',
+    reportHideCardBtn: 'إخفاء البطاقة',
+    reportShowCardBtn: 'إعادة إظهار البطاقة',
+    reportDeleteCardBtn: 'حذف البطاقة',
+    reportConfirmDeleteCardBtn: 'تأكيد حذف البطاقة',
+    reportMarkActionBtn: 'تم الإجراء',
+    reportDismissBtn: 'رفض البلاغ',
+    reportReopenBtn: 'إعادة فتح',
+    reportDeleteBtn: 'حذف البلاغ',
+    reportCardRemovedBadge: 'البطاقة محذوفة',
+    reportReporterContactLabel: 'تواصل المبلّغ',
   },
   en: {
     brand: 'QR.Zadtoo',
@@ -905,5 +989,47 @@ export const UI_TEXT: Record<
     quickSignInBtn: 'Quick Sign-In',
     removeSavedLoginAria: 'Remove saved login',
     signInAnotherGoogle: 'Sign in with another Google account',
+    reportCardBtn: 'Report card',
+    reportModalTitle: 'Report This Card',
+    reportModalSubtitle: 'Your report goes privately to the platform admin for review and appropriate action.',
+    reportReasonLabel: 'Reason for reporting',
+    reportReasonImpersonation: 'Impersonation or fake identity',
+    reportReasonFraud: 'Fraud, scam, or harmful links',
+    reportReasonSpam: 'Spam or misleading promotion',
+    reportReasonInappropriate: 'Inappropriate or abusive content',
+    reportReasonWrongInfo: 'Wrong info or fake phone numbers',
+    reportReasonOther: 'Other reason',
+    reportDetailsLabel: 'Details (optional)',
+    reportDetailsPlaceholder: 'Briefly describe the issue or violation...',
+    reportContactLabel: 'Your email or phone (optional)',
+    reportContactPlaceholder: 'e.g. email@example.com or +1...',
+    submitReportBtn: 'Send Report to Admin',
+    reportSentSuccess: 'Your report has been received and sent to the admin for review.',
+    reportErrorMsg: 'Could not submit the report. Please try again.',
+    reportDemoNotice: 'This is a demo preview card and cannot be reported.',
+    adminReportsTitle: 'Card Reports',
+    adminReportsSubtitle: 'Review visitor reports and take direct action (hide, delete, or dismiss).',
+    adminOpenReports: 'Open Reports',
+    adminNoReports: 'No reports in this filter right now.',
+    reportFilterAll: 'All',
+    reportFilterOpen: 'Open',
+    reportFilterActionTaken: 'Action Taken',
+    reportFilterDismissed: 'Dismissed',
+    reportStatusOpen: 'Open',
+    reportStatusReviewed: 'Reviewed',
+    reportStatusActionTaken: 'Action Taken',
+    reportStatusDismissed: 'Dismissed',
+    reportAdminNoteLabel: 'Admin note',
+    reportAdminNotePlaceholder: 'Add an internal note about the action taken...',
+    reportHideCardBtn: 'Hide Card',
+    reportShowCardBtn: 'Restore Card',
+    reportDeleteCardBtn: 'Delete Card',
+    reportConfirmDeleteCardBtn: 'Confirm Delete',
+    reportMarkActionBtn: 'Mark Action Taken',
+    reportDismissBtn: 'Dismiss',
+    reportReopenBtn: 'Reopen',
+    reportDeleteBtn: 'Delete Report',
+    reportCardRemovedBadge: 'Card Deleted',
+    reportReporterContactLabel: 'Reporter contact',
   },
 };

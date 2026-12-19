@@ -21,6 +21,7 @@ import {
   CardLead,
   CardLink,
   CardReferral,
+  CardReport,
   CardServiceItem,
   CardTeamMember,
   CatalogProductId,
@@ -28,6 +29,8 @@ import {
   LayoutStyle,
   LinkType,
   PinPosition,
+  ReportReason,
+  ReportStatus,
   ThemeKey,
   VALIDATION_LIMITS,
 } from '../types/card';
@@ -1149,4 +1152,99 @@ export async function fetchOwnerReferrals(cardId: string): Promise<CardReferral[
   }
 }
 
+// ---------------------------------------------------------
+// Card Abuse / Moderation Reports (/reports/{reportId})
+// ---------------------------------------------------------
 
+export async function submitCardReport(input: {
+  cardId: string;
+  cardSlug: string;
+  cardName: string;
+  reason: ReportReason;
+  details?: string;
+  reporterContact?: string;
+}): Promise<void> {
+  const ref = doc(collection(db, 'reports'));
+  const path = `reports/${ref.id}`;
+  const cleanDetails = sanitizeStr(input.details, VALIDATION_LIMITS.REPORT_DETAILS_MAX);
+  const cleanContact = sanitizeStr(input.reporterContact, VALIDATION_LIMITS.REPORT_CONTACT_MAX);
+
+  const payload = {
+    cardId: sanitizeStr(input.cardId, 128),
+    cardSlug: sanitizeStr(input.cardSlug.toLowerCase(), VALIDATION_LIMITS.SLUG_MAX),
+    cardName: sanitizeStr(input.cardName, VALIDATION_LIMITS.FULL_NAME_MAX) || input.cardSlug,
+    reason: input.reason,
+    ...(cleanDetails ? { details: cleanDetails } : {}),
+    ...(cleanContact ? { reporterContact: cleanContact } : {}),
+    status: 'open' as const,
+    createdAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(ref, payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function fetchCardReportsForAdmin(): Promise<CardReport[]> {
+  const path = 'reports';
+  try {
+    const q = query(collection(db, 'reports'), orderBy('createdAt', 'desc'), limit(100));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<CardReport, 'id'>),
+    }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchOpenReportsCountForAdmin(): Promise<number> {
+  try {
+    const q = query(
+      collection(db, 'reports'),
+      where('status', '==', 'open'),
+      limit(500)
+    );
+    const snap = await getCountFromServer(q);
+    return snap.data().count;
+  } catch {
+    try {
+      const list = await fetchCardReportsForAdmin();
+      return list.filter((r) => r.status === 'open').length;
+    } catch {
+      return 0;
+    }
+  }
+}
+
+export async function updateCardReportStatus(
+  reportId: string,
+  status: ReportStatus,
+  adminNote?: string
+): Promise<void> {
+  const path = `reports/${reportId}`;
+  const cleanUpdates: Record<string, unknown> = {
+    status,
+    updatedAt: serverTimestamp(),
+  };
+  if (adminNote !== undefined) {
+    cleanUpdates.adminNote = sanitizeStr(adminNote, VALIDATION_LIMITS.REPORT_ADMIN_NOTE_MAX);
+  }
+  try {
+    await updateDoc(doc(db, 'reports', reportId), cleanUpdates);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteCardReport(reportId: string): Promise<void> {
+  const path = `reports/${reportId}`;
+  try {
+    await deleteDoc(doc(db, 'reports', reportId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}

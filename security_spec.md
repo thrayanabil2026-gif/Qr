@@ -21,3 +21,14 @@
 10. **Path ID Poisoning**: Request targets `/cards/invalid$id!with*badchars` or >128 char ID. -> `PERMISSION_DENIED`.
 11. **PII Blanket Read on `/users`**: Signed-in `userB` attempts `get` or `list` on `/users/userA`. -> `PERMISSION_DENIED`.
 12. **Link Injection onto Another User's Card**: `userB` attempts to create `/cards/card_userA/links/link_1` even if `ownerId` is set to `userB`. -> `PERMISSION_DENIED`.
+
+## 3. Card Reports (`/reports/{reportId}`) Invariants & Adversarial Payloads
+1. **Strict Admin-Only Read/Update/Delete**: Neither anonymous visitors nor the reported card's owner can `get`, `list`, `update`, or `delete` any report in `/reports/{reportId}` (prevents PII leak of `reporterContact` and retaliation).
+2. **Valid Published Target Required**: Creating a report requires `cardId` referencing an existing published card whose `slug` matches `cardSlug`.
+3. **Immutable Report Origin & Forced Open Status**: On `create`, `status` must be `'open'`, `adminNote` and `updatedAt` are forbidden, and `createdAt == request.time`. On `update`, only `status`, `adminNote`, and `updatedAt` may change (by `isAdmin()` only).
+4. **Adversarial Payloads**:
+   - Report non-existent or unpublished card -> `PERMISSION_DENIED`.
+   - Report create with `status: "action_taken"` or injected `adminNote` -> `PERMISSION_DENIED`.
+   - Card owner attempts `list` on `/reports` -> `PERMISSION_DENIED`.
+   - Oversized `details` (> 500 chars) or `reporterContact` (> 120 chars) -> `PERMISSION_DENIED`.
+   - Non-admin attempts `update` or `delete` on `/reports/{reportId}` -> `PERMISSION_DENIED`.

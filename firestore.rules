@@ -241,6 +241,32 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidReportReason(reason) {
+      return reason in ['impersonation', 'fraud', 'spam', 'inappropriate', 'wrong_info', 'other'];
+    }
+
+    function isValidReportStatus(status) {
+      return status in ['open', 'reviewed', 'action_taken', 'dismissed'];
+    }
+
+    function isValidCardReport(data) {
+      return data.keys().hasAll(['cardId', 'cardSlug', 'cardName', 'reason', 'status', 'createdAt'])
+        && data.keys().hasOnly([
+          'cardId', 'cardSlug', 'cardName', 'reason', 'details',
+          'reporterContact', 'status', 'adminNote', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.cardId)
+        && isValidSlug(data.cardSlug)
+        && data.cardName is string && data.cardName.size() >= 1 && data.cardName.size() <= 100
+        && isValidReportReason(data.reason)
+        && (!('details' in data) || (data.details is string && data.details.size() <= 500))
+        && (!('reporterContact' in data) || (data.reporterContact is string && data.reporterContact.size() <= 120))
+        && isValidReportStatus(data.status)
+        && (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 400))
+        && data.createdAt is timestamp
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
     // ---------------------------------------------------------
     // Collection Rules
     // ---------------------------------------------------------
@@ -565,6 +591,38 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if isAdmin() && isValidId(cardId) && isValidId(referredCardId);
       }
+    }
+
+    // Card Abuse / Moderation Reports (PII & Queue Strictly Isolated to Admins)
+    match /reports/{reportId} {
+      function reportedCard() {
+        return get(/databases/$(database)/documents/cards/$(incoming().cardId)).data;
+      }
+
+      allow get: if isAdmin() && isValidId(reportId);
+      allow list: if isAdmin();
+
+      allow create: if isValidId(reportId)
+        && isValidCardReport(incoming())
+        && incoming().status == 'open'
+        && !('adminNote' in incoming())
+        && !('updatedAt' in incoming())
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/cards/$(incoming().cardId))
+        && reportedCard().isPublished == true
+        && reportedCard().slug == incoming().cardSlug;
+
+      allow update: if isAdmin() && isValidId(reportId)
+        && isValidCardReport(incoming())
+        && incoming().cardId == existing().cardId
+        && incoming().cardSlug == existing().cardSlug
+        && incoming().cardName == existing().cardName
+        && incoming().reason == existing().reason
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(reportId);
     }
 
     // Platform Products & Services Visibility Controls (Admin Managed)

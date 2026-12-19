@@ -43,6 +43,7 @@ import {
   CardLead,
   CardLink,
   CardReferral,
+  CardReport,
   CardServiceItem,
   CardTeamMember,
   CatalogProductId,
@@ -50,6 +51,7 @@ import {
   LayoutStyle,
   LinkType,
   PinPosition,
+  ReportStatus,
   ThemeKey,
   VALIDATION_LIMITS,
 } from '../types/card';
@@ -72,10 +74,13 @@ import {
   createCardWithStarterLinks,
   deleteCardLead,
   deleteCardLink,
+  deleteCardReport,
   deleteCardService,
   deleteCardTeamMember,
   fetchAllCardsForAdmin,
+  fetchCardReportsForAdmin,
   fetchCatalogProductOverrides,
+  fetchOpenReportsCountForAdmin,
   fetchOwnerCard,
   fetchOwnerCardLinks,
   fetchOwnerLeads,
@@ -91,6 +96,7 @@ import {
   updateCardLeadNote,
   updateCardLink,
   updateCardProfile,
+  updateCardReportStatus,
   updateCardService,
 } from '../lib/cardService';
 import {
@@ -125,6 +131,10 @@ import { CardCanvas } from './CardCanvas';
 
 const ProductsHubTab = React.lazy(() =>
   import('./ProductsHubTab').then((m) => ({ default: m.ProductsHubTab }))
+);
+
+const AdminReportsPanel = React.lazy(() =>
+  import('./AdminReportsPanel').then((m) => ({ default: m.AdminReportsPanel }))
 );
 
 interface DashboardViewProps {
@@ -281,6 +291,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   );
   const [adminCards, setAdminCards] = useState<BusinessCard[]>([]);
   const [adminLoading, setAdminLoading] = useState(false);
+  const [adminReports, setAdminReports] = useState<CardReport[]>([]);
+  const [adminReportsLoading, setAdminReportsLoading] = useState(false);
+  const [openReportsCount, setOpenReportsCount] = useState(0);
   const [adminSearch, setAdminSearch] = useState('');
   const [verificationBusy, setVerificationBusy] = useState(false);
   const [verificationNotice, setVerificationNotice] = useState(false);
@@ -556,20 +569,45 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   }, [card?.id, activeTab]);
 
   useEffect(() => {
+    if (!authReady || !isAdmin) {
+      setOpenReportsCount(0);
+      return;
+    }
+    let cancelled = false;
+    void fetchOpenReportsCountForAdmin().then((count) => {
+      if (!cancelled) setOpenReportsCount(count);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, isAdmin]);
+
+  useEffect(() => {
     if (!isAdmin || activeTab !== 'admin') return;
     let cancelled = false;
     setAdminLoading(true);
-    fetchAllCardsForAdmin()
-      .then((list) => {
+    setAdminReportsLoading(true);
+    Promise.all([
+      fetchAllCardsForAdmin().then((list) => {
         if (!cancelled) setAdminCards(list);
-      })
+      }),
+      fetchCardReportsForAdmin().then((list) => {
+        if (!cancelled) {
+          setAdminReports(list);
+          setOpenReportsCount(list.filter((r) => r.status === 'open').length);
+        }
+      }),
+    ])
       .catch((err) => {
         if (!cancelled) {
-          setErrorMessage(err instanceof Error ? err.message : 'Failed to load admin cards');
+          setErrorMessage(err instanceof Error ? err.message : 'Failed to load admin console');
         }
       })
       .finally(() => {
-        if (!cancelled) setAdminLoading(false);
+        if (!cancelled) {
+          setAdminLoading(false);
+          setAdminReportsLoading(false);
+        }
       });
     return () => {
       cancelled = true;
@@ -1125,6 +1163,81 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       setAdminCards(prevList);
       setErrorMessage(err instanceof Error ? err.message : 'Failed to delete card');
     }
+  };
+
+  const handleRefreshAdminReports = async () => {
+    if (!isAdmin) return;
+    setAdminReportsLoading(true);
+    try {
+      const list = await fetchCardReportsForAdmin();
+      setAdminReports(list);
+      setOpenReportsCount(list.filter((r) => r.status === 'open').length);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to refresh reports');
+    } finally {
+      setAdminReportsLoading(false);
+    }
+  };
+
+  const handleAdminUpdateReport = async (
+    reportId: string,
+    status: ReportStatus,
+    adminNote?: string
+  ) => {
+    const prevReports = adminReports;
+    const nextReports = adminReports.map((r) =>
+      r.id === reportId
+        ? {
+            ...r,
+            status,
+            ...(adminNote !== undefined ? { adminNote } : {}),
+          }
+        : r
+    );
+    setAdminReports(nextReports);
+    setOpenReportsCount(nextReports.filter((r) => r.status === 'open').length);
+    try {
+      await updateCardReportStatus(reportId, status, adminNote);
+      showToast(t.saved);
+    } catch (err) {
+      setAdminReports(prevReports);
+      setOpenReportsCount(prevReports.filter((r) => r.status === 'open').length);
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to update report');
+    }
+  };
+
+  const handleAdminDeleteReport = async (reportId: string) => {
+    const prevReports = adminReports;
+    const nextReports = adminReports.filter((r) => r.id !== reportId);
+    setAdminReports(nextReports);
+    setOpenReportsCount(nextReports.filter((r) => r.status === 'open').length);
+    try {
+      await deleteCardReport(reportId);
+      showToast(t.saved);
+    } catch (err) {
+      setAdminReports(prevReports);
+      setOpenReportsCount(prevReports.filter((r) => r.status === 'open').length);
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to delete report');
+    }
+  };
+
+  const handleAdminHideOrShowReportedCard = async (
+    targetCard: BusinessCard,
+    report: CardReport
+  ) => {
+    const nextPublished = !targetCard.isPublished;
+    await handleAdminTogglePublish(targetCard);
+    if (!nextPublished && report.status !== 'action_taken') {
+      await handleAdminUpdateReport(report.id, 'action_taken');
+    }
+  };
+
+  const handleAdminDeleteReportedCard = async (
+    targetCard: BusinessCard,
+    report: CardReport
+  ) => {
+    await handleAdminDelete(targetCard);
+    await handleAdminUpdateReport(report.id, 'action_taken');
   };
 
   // Services & Products Hub Handlers
@@ -1829,7 +1942,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     { id: 'qr', label: t.tabQr, icon: <QrCode className="w-4 h-4" /> },
     { id: 'overview', label: t.tabOverview, icon: <BarChart3 className="w-4 h-4" /> },
     ...(isAdmin
-      ? [{ id: 'admin' as DashboardTab, label: t.tabAdmin, icon: <Shield className="w-4 h-4" /> }]
+      ? [
+          {
+            id: 'admin' as DashboardTab,
+            label: t.tabAdmin,
+            icon: <Shield className="w-4 h-4" />,
+            badge: openReportsCount > 0 ? openReportsCount : undefined,
+          },
+        ]
       : []),
   ];
 
@@ -2916,7 +3036,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             {/* TAB 5: SUPER ADMIN CONSOLE */}
             {activeTab === 'admin' && isAdmin && (
               <div className="space-y-6">
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
                   <div className="bg-white border border-slate-200 rounded-2xl p-4">
                     <div className="text-xs text-slate-500">{t.adminTotalCards}</div>
                     <div className="text-2xl font-bold text-slate-900 tabular-nums mt-1">
@@ -2939,6 +3059,34 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         .length.toLocaleString()}
                     </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      document
+                        .getElementById('admin-reports-section')
+                        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }}
+                    className={`text-start border rounded-2xl p-4 transition-colors cursor-pointer ${
+                      openReportsCount > 0
+                        ? 'border-rose-300 bg-rose-50/60 hover:bg-rose-50'
+                        : 'border-slate-200 bg-white hover:bg-slate-50'
+                    }`}
+                  >
+                    <div
+                      className={`text-xs font-semibold ${
+                        openReportsCount > 0 ? 'text-rose-700' : 'text-slate-500'
+                      }`}
+                    >
+                      {t.adminOpenReports}
+                    </div>
+                    <div
+                      className={`text-2xl font-bold tabular-nums mt-1 ${
+                        openReportsCount > 0 ? 'text-rose-700' : 'text-slate-900'
+                      }`}
+                    >
+                      {openReportsCount.toLocaleString()}
+                    </div>
+                  </button>
                   <div className="bg-white border border-slate-200 rounded-2xl p-4">
                     <div className="text-xs text-slate-500">{t.totalViews}</div>
                     <div className="text-2xl font-bold text-slate-900 tabular-nums mt-1">
@@ -2956,6 +3104,28 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     </div>
                   </div>
                 </div>
+
+                {/* Admin Moderation: Incoming Card Reports */}
+                <Suspense
+                  fallback={
+                    <div className="bg-white border border-slate-200 rounded-2xl p-6">
+                      <div className="h-24 rounded-xl bg-slate-100 animate-pulse" />
+                    </div>
+                  }
+                >
+                  <AdminReportsPanel
+                    reports={adminReports}
+                    adminCards={adminCards}
+                    loading={adminReportsLoading}
+                    lang={lang}
+                    onRefresh={() => void handleRefreshAdminReports()}
+                    onUpdateStatus={handleAdminUpdateReport}
+                    onDeleteReport={handleAdminDeleteReport}
+                    onHideOrShowCard={handleAdminHideOrShowReportedCard}
+                    onDeleteReportedCard={handleAdminDeleteReportedCard}
+                    onViewCard={(slug) => onExitDashboard(slug)}
+                  />
+                </Suspense>
 
                 {/* Admin Control: Member Product Visibility */}
                 <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6">

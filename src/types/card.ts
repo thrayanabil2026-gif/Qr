@@ -154,6 +154,30 @@ export interface CardLink {
   updatedAt?: unknown;
 }
 
+export type ReportReason =
+  | 'impersonation'
+  | 'fraud'
+  | 'spam'
+  | 'inappropriate'
+  | 'wrong_info'
+  | 'other';
+
+export type ReportStatus = 'open' | 'reviewed' | 'action_taken' | 'dismissed';
+
+export interface CardReport {
+  id: string;
+  cardId: string;
+  cardSlug: string;
+  cardName: string;
+  reason: ReportReason;
+  details?: string;
+  reporterContact?: string;
+  status: ReportStatus;
+  adminNote?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
 export interface SlugMapping {
   cardId: string;
   ownerId: string;
@@ -193,4 +217,7 @@ export const VALIDATION_LIMITS = {
   TEAM_CONTACT_MAX: 80,
   INTL_CALL_NUMBER_MAX: 40,
   INTL_CALL_NOTE_MAX: 120,
+  REPORT_DETAILS_MAX: 500,
+  REPORT_CONTACT_MAX: 120,
+  REPORT_ADMIN_NOTE_MAX: 400,
 } as const;

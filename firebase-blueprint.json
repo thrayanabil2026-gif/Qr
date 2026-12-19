@@ -558,6 +558,69 @@
         }
       },
       "required": ["inviterCardId", "referredSlug", "createdAt"]
+    },
+    "CardReport": {
+      "title": "CardReport",
+      "description": "Abuse or policy violation report submitted by a visitor against a published BusinessCard, visible and manageable only by platform admins.",
+      "type": "object",
+      "properties": {
+        "cardId": {
+          "type": "string",
+          "description": "Document ID of the reported BusinessCard",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "cardSlug": {
+          "type": "string",
+          "description": "Slug handle of the reported card at submission time",
+          "minLength": 2,
+          "maxLength": 40,
+          "pattern": "^[a-z0-9_\\-]+$"
+        },
+        "cardName": {
+          "type": "string",
+          "description": "Display name of the reported card at submission time",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "reason": {
+          "type": "string",
+          "description": "Category of the violation report",
+          "enum": ["impersonation", "fraud", "spam", "inappropriate", "wrong_info", "other"]
+        },
+        "details": {
+          "type": "string",
+          "description": "Optional explanation provided by the reporter",
+          "maxLength": 500
+        },
+        "reporterContact": {
+          "type": "string",
+          "description": "Optional reporter email or phone number (PII isolated to admins only)",
+          "maxLength": 120
+        },
+        "status": {
+          "type": "string",
+          "description": "Current moderation status managed by platform admins",
+          "enum": ["open", "reviewed", "action_taken", "dismissed"]
+        },
+        "adminNote": {
+          "type": "string",
+          "description": "Private moderation note recorded by admin",
+          "maxLength": 400
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp set by admin moderation actions"
+        }
+      },
+      "required": ["cardId", "cardSlug", "cardName", "reason", "status", "createdAt"]
     }
   },
   "firestore": {
@@ -588,6 +651,10 @@
     "/cards/{cardId}/referrals/{referredCardId}": {
       "schema": { "$ref": "#/entities/CardReferral" },
       "description": "Subcollection of verified referral records for the inviter card."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/CardReport" },
+      "description": "Top-level moderation queue of visitor reports against cards; strictly readable/updatable/deletable only by platform admins."
     },
     "/catalogProducts/{productId}": {
       "schema": { "$ref": "#/entities/CatalogProductSetting" },

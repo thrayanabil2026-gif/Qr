@@ -4,6 +4,7 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Flag,
   Globe,
   LayoutDashboard,
   MessageCircle,
@@ -38,6 +39,10 @@ import { CardCanvas } from './CardCanvas';
 
 const QrCodeModal = React.lazy(() =>
   import('./QrCodeModal').then((m) => ({ default: m.QrCodeModal }))
+);
+
+const ReportCardModal = React.lazy(() =>
+  import('./ReportCardModal').then((m) => ({ default: m.ReportCardModal }))
 );
 
 interface PublicCardViewProps {
@@ -97,6 +102,7 @@ export const PublicCardView: React.FC<PublicCardViewProps> = ({
   });
   const [nightMode, setNightMode] = useState<boolean>(() => getSavedNightMode());
   const [qrOpen, setQrOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
   const [desktopQrDataUrl, setDesktopQrDataUrl] = useState<string>('');
@@ -393,10 +399,19 @@ export const PublicCardView: React.FC<PublicCardViewProps> = ({
 
             {/* Quiet Unboxed Footer Meta on Mobile */}
             <div className={`lg:hidden mt-5 text-center text-xs ${theme.mutedTextClass}`}>
-              <div className="flex items-center justify-center gap-2 tabular-nums">
+              <div className="flex items-center justify-center gap-3 tabular-nums">
                 <span className="font-mono-tabular" dir="ltr">
                   QR.Zadtoo.com/{card.slug}
                 </span>
+                <span aria-hidden="true" className="opacity-40">·</span>
+                <button
+                  type="button"
+                  onClick={() => setReportOpen(true)}
+                  className="inline-flex items-center gap-1 hover:text-rose-500 transition-colors cursor-pointer"
+                >
+                  <Flag className="w-3.5 h-3.5" />
+                  <span>{t.reportCardBtn}</span>
+                </button>
               </div>
             </div>
           </div>
@@ -556,14 +571,24 @@ export const PublicCardView: React.FC<PublicCardViewProps> = ({
           <span className="font-mono-tabular" dir="ltr">
             © {new Date().getFullYear()} QR.Zadtoo.com
           </span>
-          <button
-            type="button"
-            onClick={() => onNavigateDashboard(inviterCard.slug)}
-            className="inline-flex items-center gap-1.5 hover:underline cursor-pointer"
-          >
-            <span>{isSignedIn ? t.dashboard : t.createAccountCta}</span>
-            <ExternalLink className="w-3.5 h-3.5" />
-          </button>
+          <div className="flex items-center gap-4 flex-wrap justify-center">
+            <button
+              type="button"
+              onClick={() => setReportOpen(true)}
+              className="inline-flex items-center gap-1.5 hover:text-rose-500 transition-colors cursor-pointer"
+            >
+              <Flag className="w-3.5 h-3.5" />
+              <span>{t.reportCardBtn}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigateDashboard(inviterCard.slug)}
+              className="inline-flex items-center gap-1.5 hover:underline cursor-pointer"
+            >
+              <span>{isSignedIn ? t.dashboard : t.createAccountCta}</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       </footer>
 
@@ -721,6 +746,19 @@ export const PublicCardView: React.FC<PublicCardViewProps> = ({
             fullName={cardDisplayName}
             lang={lang}
             accentHex={theme.swatchHex}
+          />
+        </Suspense>
+      )}
+
+      {reportOpen && (
+        <Suspense fallback={null}>
+          <ReportCardModal
+            isOpen={reportOpen}
+            onClose={() => setReportOpen(false)}
+            card={card}
+            lang={lang}
+            isDark={theme.isDark}
+            isDemo={isDemo}
           />
         </Suspense>
       )}
